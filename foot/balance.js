@@ -29,13 +29,51 @@ export function allSplits(players) {
 }
 
 // variant = 0 : le meilleur partage ; variant > 0 : un autre partage presque aussi équilibré
-export function balance(players, variant = 0) {
+// shuffle = false : résultat identique sur tous les appareils (utilisé pour le vote)
+export function balance(players, variant = 0, shuffle = true) {
   if (players.length !== 10) throw new Error("Il faut exactement 10 joueurs");
   const splits = allSplits(players);
   const good = splits.filter((s) => s.cost <= splits[0].cost + 4).slice(0, 8);
   const pick = good[variant % good.length];
-  return Math.random() < 0.5 ? { a: pick.a, b: pick.b } : { a: pick.b, b: pick.a };
+  return !shuffle || Math.random() < 0.5 ? { a: pick.a, b: pick.b } : { a: pick.b, b: pick.a };
 }
 
 export const teamAvg = (team) =>
   team.reduce((s, p) => s + p.overall, 0) / (team.length || 1);
+
+export const DEFAULT_NOTE = 5; // niveau supposé d'un joueur que personne n'a encore noté
+
+// Moyennes par poste et note globale de chaque joueur, à partir de toutes les notes reçues
+export function computeStats(users, ratings) {
+  const map = new Map(users.map((u) => [u.id, { uid: u.id, name: u.name, count: 0, gk: 0, def: 0, mid: 0, att: 0 }]));
+  for (const r of ratings) {
+    const s = map.get(r.target);
+    if (!s || r.rater === r.target) continue;
+    s.count++;
+    for (const c of CATS) s[c] += r[c];
+  }
+  for (const s of map.values()) {
+    if (s.count) {
+      for (const c of CATS) s[c] /= s.count;
+      s.overall = CATS.reduce((t, c) => t + s[c], 0) / CATS.length;
+    } else {
+      for (const c of CATS) s[c] = null;
+      s.overall = null;
+    }
+  }
+  return map;
+}
+
+// Deux équipes équilibrées pour une liste de 10 identifiants de joueurs, prêtes à être enregistrées
+export function makeTeams(uids, stats, variant = 0, shuffle = true) {
+  const players = uids.map((uid) => {
+    const s = stats.get(uid);
+    const p = { uid, name: s.name };
+    for (const c of CATS) p[c] = s[c] ?? DEFAULT_NOTE;
+    p.overall = s.overall ?? DEFAULT_NOTE;
+    return p;
+  });
+  const { a, b } = balance(players, variant, shuffle);
+  const pack = (t) => ({ players: [...t].sort((x, y) => y.overall - x.overall), avg: teamAvg(t) });
+  return { teamA: pack(a), teamB: pack(b) };
+}

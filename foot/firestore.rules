@@ -60,6 +60,16 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Votes « je joue » : un par joueur et par match, horodaté par le serveur (ordre d'arrivée)
+    match /votes/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && !banned()
+        && request.resource.data.uid == request.auth.uid
+        && id == request.resource.data.match + '_' + request.auth.uid
+        && request.resource.data.at == request.time;
+      allow delete: if signedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+    }
+
     // Matchs : lecture pour tous les joueurs, écriture réservée à l'admin
     match /matches/{id} {
       allow read: if signedIn();

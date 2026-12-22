@@ -1,10 +1,10 @@
 import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
-import { CATS, balance, teamAvg } from "./balance.js";
+import { CATS, teamAvg, computeStats, makeTeams } from "./balance.js";
+import { wallNow, nextSlot, MAX_PLAYERS } from "./schedule.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
 
 const errorText = (e) => (has(e?.code) ? T(e.code) : e?.message || T("err_generic"));
-const DEFAULT_NOTE = 5; // niveau supposé d'un joueur que personne n'a encore noté
 
 const root = document.querySelector("#app");
 const dialog = document.querySelector("#rate");
@@ -21,6 +21,7 @@ const state = {
   tab: "players", authMode: "login", authError: "", busy: false,
   form: { first: "", last: "", email: "" },
   search: { players: "", picks: "" }, editMatch: null, pwRequests: [],
+  votes: [], voteDate: null, matchMode: "vote",
   rate: null, // panneau de notation desktop : { uid, gk, def, mid, att }
   draft: null, // { date, selected:Set, teams:{a,b}|null, variant }
 };
@@ -28,25 +29,7 @@ let be, unsubs = [];
 
 /* ---------- calculs ---------- */
 
-function stats() {
-  const map = new Map(state.users.map((u) => [u.id, { uid: u.id, name: u.name, count: 0, gk: 0, def: 0, mid: 0, att: 0 }]));
-  for (const r of state.ratings) {
-    const s = map.get(r.target);
-    if (!s || r.rater === r.target) continue;
-    s.count++;
-    for (const c of CATS) s[c] += r[c];
-  }
-  for (const s of map.values()) {
-    if (s.count) {
-      for (const c of CATS) s[c] /= s.count;
-      s.overall = CATS.reduce((t, c) => t + s[c], 0) / CATS.length;
-    } else {
-      for (const c of CATS) s[c] = null;
-      s.overall = null;
-    }
-  }
-  return map;
-}
+const stats = () => computeStats(state.users, state.ratings);
 
 const isAdmin = () =>
   !!state.me &&
@@ -211,10 +194,52 @@ function historyView() {
   </div>`;
 }
 
+const wallDate = (ms) => new Date(ms).toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const wallHour = (ms) => new Date(ms).getUTCHours();
+
+// Vote du prochain match : les 10 premiers inscrits jouent, les suivants attendent
+function voteView(st) {
+  const wall = wallNow();
+  const slot = nextSlot(wall);
+  const head = `<div class="title"><h1>${T("next_match")}</h1><p class="sub date">${T("at_hour", { date: wallDate(slot.kickoff), hour: wallHour(slot.kickoff) })}</p></div>`;
+  if (wall < slot.open) return `${head}
+    <div class="empty small"><h2>${T("vote_closed_title")}</h2><p>${T("vote_opens", { date: wallDate(slot.open), hour: wallHour(slot.open) })}</p></div>`;
+  const voters = state.votes.filter((v) => st.has(v.uid)).sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid));
+  const ins = voters.slice(0, MAX_PLAYERS), wait = voters.slice(MAX_PLAYERS);
+  const mine = voters.findIndex((v) => v.uid === state.me.uid);
+  const teams = ins.length === MAX_PLAYERS ? makeTeams(ins.map((v) => v.uid), st, 0, false) : null;
+  const saved = state.matches.some((m) => m.id === `vote-${slot.date}`);
+  const row = (v, i) => `<li><span class="rank">${i + 1}</span><span class="vname">${esc(st.get(v.uid).name)}${v.uid === state.me.uid ? ` <em class="me">· ${T("me")}</em>` : ""}</span>${isAdmin() && v.uid !== state.me.uid ? `<button class="link danger" data-action="vote-remove" data-uid="${v.uid}">${T("remove")}</button>` : ""}</li>`;
+  return `${head}
+  <div class="vote-layout">
+    <section class="vote-main">
+      <div class="count" aria-live="polite"><span dir="ltr">${ins.length} / ${MAX_PLAYERS}</span> ${T("vote_count")}</div>
+      <div class="cta">
+        ${mine < 0 ? `<button class="btn primary" data-action="vote" ${state.busy ? "disabled" : ""}>${T("i_play")}</button>`
+                   : `<button class="btn ghost" data-action="unvote" ${state.busy ? "disabled" : ""}>${T("i_quit")}</button>`}
+        <p class="hint">${mine < 0 ? T("my_out") : mine < MAX_PLAYERS ? T("my_in", { n: mine + 1 }) : T("my_wait", { n: mine - MAX_PLAYERS + 1 })}</p>
+      </div>
+      <h2 class="h3">${T("registered")}</h2>
+      ${ins.length ? `<ol class="list vlist">${ins.map(row).join("")}</ol>` : `<p class="sub">${T("my_out")}</p>`}
+      <h2 class="h3">${T("waiting")}</h2>
+      ${wait.length ? `<ol class="list vlist">${wait.map(row).join("")}</ol>` : `<p class="sub">${T("waiting_empty")}</p>`}
+    </section>
+    <section class="proposal">
+      <div class="title"><h2 class="h3">${T("teams_live")}</h2><p class="sub">${teams ? T("teams_live_sub") : T("need_more", { n: MAX_PLAYERS - ins.length })}</p></div>
+      ${teams ? `<div class="teams">${teamCard(T("team_a"), teams.teamA)}${teamCard(T("team_b"), teams.teamB)}</div>` : ""}
+      ${teams && saved ? `<p class="sub">${T("saved_history")}</p>` : ""}
+      ${teams && isAdmin() ? `<div class="cta row"><button class="btn ${saved ? "ghost" : "primary"}" data-action="vote-save" data-date="${slot.date}">${T("save_history")}</button></div>` : ""}
+    </section>
+  </div>`;
+}
+
 function matchView(st) {
-  if (!isAdmin()) return `
-    <div class="title"><h1>${T("nav_match")}</h1></div>
-    <div class="empty"><h2>${T("admin_only")}</h2><p>${T("admin_only_text")}</p></div>`;
+  if (!isAdmin()) return voteView(st);
+  const modes = `<div class="seg">${["vote", "manual"].map((m) => `<button data-action="match-mode" data-mode="${m}" aria-pressed="${state.matchMode === m}">${T("mode_" + m)}</button>`).join("")}</div>`;
+  return modes + (state.matchMode === "vote" ? voteView(st) : manualView(st));
+}
+
+function manualView(st) {
   if (!state.draft) state.draft = { date: today(), selected: new Set(), teams: null, variant: 0 };
   const d = state.draft;
   const list = [...st.values()].sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || a.name.localeCompare(b.name));
@@ -262,17 +287,7 @@ function toast(text) {
 }
 
 function buildTeams() {
-  const st = stats();
-  const players = [...state.draft.selected].map((uid) => {
-    const s = st.get(uid);
-    const p = { uid, name: s.name };
-    for (const c of CATS) p[c] = s[c] ?? DEFAULT_NOTE;
-    p.overall = s.overall ?? DEFAULT_NOTE;
-    return p;
-  });
-  const { a, b } = balance(players, state.draft.variant);
-  const pack = (t) => ({ players: [...t].sort((x, y) => y.overall - x.overall), avg: teamAvg(t) });
-  state.draft.teams = { teamA: pack(a), teamB: pack(b) };
+  state.draft.teams = makeTeams([...state.draft.selected], stats(), state.draft.variant);
 }
 
 const desktop = () => matchMedia("(min-width: 900px)").matches;
@@ -378,12 +393,24 @@ const ACTIONS = {
     dialog.showModal();
     return "norender";
   },
+  lang: () => toggleLang(),
   logout: () => be.logout(),
   tab: (el) => { state.tab = el.dataset.tab; },
   rate: (el) => openRate(el.dataset.uid),
   "close-rate": () => {
     if (dialog.open) dialog.close();
     else if (state.rate) state.rate = { uid: state.rate.uid, ...savedNotes(state.rate.uid) };
+  },
+  "match-mode": (el) => { state.matchMode = el.dataset.mode; },
+  vote: () => be.vote(state.voteDate, state.me.uid),
+  unvote: () => be.unvote(state.voteDate, state.me.uid),
+  "vote-remove": (el) => isAdmin() && be.unvote(state.voteDate, el.dataset.uid),
+  async "vote-save"(el) {
+    const date = el.dataset.date;
+    const ins = state.votes.filter((v) => stats().has(v.uid)).sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid)).slice(0, MAX_PLAYERS);
+    if (!isAdmin() || ins.length < MAX_PLAYERS) return;
+    await be.saveMatchAs(`vote-${date}`, { date, createdAt: Date.now(), ...makeTeams(ins.map((v) => v.uid), stats(), 0, false) });
+    toast(T("match_saved"));
   },
   "draft-back": () => { state.draft.teams = null; },
   "make-teams": () => { state.draft.variant = 0; buildTeams(); },
@@ -511,6 +538,22 @@ document.addEventListener("submit", async (ev) => {
 
 /* ---------- démarrage ---------- */
 
+// Écoute les votes du prochain match ; à l'heure du match, passe tout seul au suivant
+let voteUnsub = null;
+function watchCurrentVote() {
+  const date = nextSlot(wallNow()).date;
+  if (date === state.voteDate && voteUnsub) return;
+  voteUnsub?.();
+  state.voteDate = date; state.votes = [];
+  voteUnsub = be.watchVotes(date, (v) => { state.votes = v; render(); }, console.error);
+}
+setInterval(() => {
+  if (!state.me) return;
+  watchCurrentVote();
+  // l'ouverture du vote dépend de l'heure : on rafraîchit l'onglet Match, sauf pendant une saisie
+  if (state.tab === "match" && !dialog.open && !document.activeElement?.matches?.("input")) render();
+}, 30000);
+
 function startWatching() {
   const onErr = (e) => { console.error(e); toast(T("err_rules")); };
   unsubs = [
@@ -524,6 +567,7 @@ function startWatching() {
     be.watchRatings((v) => { state.ratings = v; render(); }, onErr),
     be.watchMatches((v) => { state.matches = v; render(); }, onErr),
   ];
+  watchCurrentVote();
   unsubs.push(be.watchBanned((v) => {
     if (v.some((b) => b.id === state.me?.uid)) { toast(T("banned_msg")); be.logout(); }
   }, console.error));
@@ -539,7 +583,8 @@ getBackend().then((b) => {
     if (user?.uid === state.me?.uid && state.me !== undefined) return;
     unsubs.forEach((u) => u && u());
     unsubs = [];
-    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, rate: null, draft: null, tab: "players" });
+    voteUnsub?.(); voteUnsub = null;
+    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, rate: null, draft: null, votes: [], voteDate: null, tab: "players" });
     if (user) startWatching();
     render();
   });

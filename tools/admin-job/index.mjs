@@ -2,9 +2,12 @@
 // Elle applique ce que l'admin a demandé dans l'application et que le site seul ne peut pas faire :
 //  - changer le mot de passe d'un joueur (collection pwRequests)
 //  - effacer le compte de connexion d'un joueur supprimé (collection banned)
+//  - à l'heure du match, enregistrer dans l'historique les équipes issues du vote
 import { initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { wallNow, pastSlots, MAX_PLAYERS } from "../../foot/schedule.js";
+import { computeStats, makeTeams } from "../../foot/balance.js";
 
 const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
 if (!raw) {
@@ -38,4 +41,23 @@ for (const doc of (await db.collection("banned").get()).docs) {
     if (e.code !== "auth/user-not-found") { console.log("Échec de suppression", doc.id, e.code || e.message); continue; }
   }
   await doc.ref.update({ done: true, doneAt: FieldValue.serverTimestamp() });
+}
+
+// Matchs dont l'heure est passée : on fige les équipes des 10 premiers inscrits dans l'historique
+let stats = null;
+for (const slot of pastSlots(wallNow(), 4)) {
+  const ref = db.collection("matches").doc(`vote-${slot.date}`);
+  if ((await ref.get()).exists) continue;
+  if (!stats) {
+    const all = async (name) => (await db.collection(name).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+    stats = computeStats(await all("users"), await all("ratings"));
+  }
+  const votes = (await db.collection("votes").where("match", "==", slot.date).get()).docs
+    .map((d) => ({ uid: d.data().uid, at: d.data().at?.toMillis?.() ?? 0 }))
+    .filter((v) => stats.has(v.uid))
+    .sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid))
+    .slice(0, MAX_PLAYERS);
+  if (votes.length < MAX_PLAYERS) { console.log("Match du", slot.date, ": moins de 10 inscrits, rien à enregistrer."); continue; }
+  await ref.set({ date: slot.date, createdAt: Date.now(), auto: true, ...makeTeams(votes.map((v) => v.uid), stats, 0, false) });
+  console.log("Match du", slot.date, "enregistré dans l'historique.");
 }

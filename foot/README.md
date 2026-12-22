@@ -12,6 +12,14 @@ Les comptes et les données sont dans Firebase (offre gratuite).
 - La note d'un joueur = moyenne des notes reçues par poste, puis moyenne des 4 postes.
 - L'admin crée un match, coche 10 joueurs, et l'application propose les 2 équipes de 5 les plus proches en niveau (les 126 partages possibles sont comparés). Un joueur encore jamais noté compte pour 5/10.
 
+## Vote des matchs
+
+- Matchs le mercredi et le samedi à 20h (heure du Maroc). Le vote ouvre le lundi à 22h pour le mercredi, le jeudi à 22h pour le samedi (réglage dans `schedule.js`).
+- Les 10 premiers inscrits jouent, les suivants sont en liste d'attente ; les équipes sont formées dès qu'il y a 10 inscrits.
+- À l'heure du match, la tâche GitHub `tools/admin-job` enregistre les équipes dans l'historique.
+
+Avant chaque mise en ligne, lancer `./bump.sh` à la racine pour que tous les appareils rechargent les fichiers.
+
 ## Mise en service (une seule fois)
 
 1. Sur https://console.firebase.google.com, crée un projet.

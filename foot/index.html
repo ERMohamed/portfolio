@@ -17,8 +17,8 @@
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:400 16px/1.4 var(--body)}
-h1,h2,p,ul{margin:0}
-ul{list-style:none;padding:0}
+h1,h2,p,ul,ol{margin:0}
+ul,ol{list-style:none;padding:0}
 h1{font:700 36px/1 var(--display);text-transform:uppercase;letter-spacing:.5px}
 h2{font:700 26px/1 var(--display);text-transform:uppercase;letter-spacing:.5px}
 button,input{font-family:inherit}
@@ -135,6 +135,17 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 .keeper strong{font-weight:600;color:var(--ink)}
 .has-teams .select{display:none}
 
+/* vote du prochain match */
+.h3{font:700 22px/1 var(--display);text-transform:uppercase;letter-spacing:.5px;margin-top:6px}
+.vote-layout,.vote-main{display:flex;flex-direction:column;gap:16px}
+.vlist li{min-height:48px;padding:4px 14px;background:var(--card);display:flex;align-items:center;gap:12px;font-size:17px}
+.vlist .vname{flex:1;font-weight:500}
+.vlist em{font-style:normal;font-size:14px;font-weight:600;color:var(--lime)}
+.empty.small{min-height:30vh}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:var(--card)}
+.seg button{height:40px;border:0;border-radius:9px;background:none;color:var(--soft);font:600 15px var(--body);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--line);color:var(--ink)}
+
 /* historique */
 .hist{background:none;gap:12px;border-radius:0;overflow:visible}
 .hrow{padding:18px;border-radius:16px;background:var(--card);display:flex;flex-direction:column;gap:12px}
@@ -164,6 +175,7 @@ dialog input{background:var(--bg) !important}
 .sheet-actions .primary{flex:1}
 
 #toast{position:fixed;left:50%;bottom:76px;transform:translate(-50%,160px);background:var(--ink);color:var(--bg);font-weight:600;padding:12px 18px;border-radius:12px;transition:transform .25s;max-width:calc(100vw - 24px);z-index:10}
+#toast:not(.show){visibility:hidden}
 #toast.show{transform:translate(-50%,0)}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 
@@ -212,6 +224,9 @@ dialog input{background:var(--bg) !important}
   .select{flex:1 1 380px;min-width:0}
   .has-teams .select{display:flex}
   .proposal{flex:999 1 520px;min-width:0}
+  .vote-layout{flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:48px}
+  .vote-main{flex:1 1 380px;min-width:0}
+  .seg{max-width:360px}
   .picks label{min-height:46px;font-size:16px}
   .picks input{width:22px;height:22px}
   .teams{gap:16px}
@@ -235,6 +250,8 @@ dialog input{background:var(--bg) !important}
 <div id="app"><p class="loading">Chargement…</p></div>
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.js"></script>
+<!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1797979470","./backend.js":"./backend.js?v=1797979470","./balance.js":"./balance.js?v=1797979470","./i18n.js":"./i18n.js?v=1797979470","./schedule.js":"./schedule.js?v=1797979470","./config.js":"./config.js?v=1797979470"}}</script>
+<script type="module" src="./app.js?v=1797979470"></script>
 </body>
 </html>

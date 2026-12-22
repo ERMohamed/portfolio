@@ -36,6 +36,13 @@ async function firebaseBackend() {
     saveRating: (rater, target, notes) =>
       F.setDoc(F.doc(db, "ratings", `${rater}_${target}`), { rater, target, ...notes, updatedAt: Date.now() }),
     saveMatch: (match) => F.addDoc(F.collection(db, "matches"), match),
+    saveMatchAs: (id, match) => F.setDoc(F.doc(db, "matches", id), match),
+    // Vote « je joue » : l'heure est celle du serveur, elle fixe l'ordre d'arrivée
+    watchVotes: (date, cb, onErr) =>
+      F.onSnapshot(F.query(F.collection(db, "votes"), F.where("match", "==", date)), (s) =>
+        cb(s.docs.map((d) => { const v = d.data({ serverTimestamps: "estimate" }); return { id: d.id, uid: v.uid, at: v.at?.toMillis?.() ?? Date.now() }; })), onErr),
+    vote: (date, uid) => F.setDoc(F.doc(db, "votes", `${date}_${uid}`), { match: date, uid, at: F.serverTimestamp() }),
+    unvote: (date, uid) => F.deleteDoc(F.doc(db, "votes", `${date}_${uid}`)),
     deleteMatch: (id) => F.deleteDoc(F.doc(db, "matches", id)),
     updateMatch: (id, data) => F.updateDoc(F.doc(db, "matches", id), data),
     watchBanned: (cb, onErr) => watch("banned", cb, onErr),
@@ -57,7 +64,7 @@ async function firebaseBackend() {
 function demoBackend() {
   const KEY = "foot-demo";
   const load = () => JSON.parse(localStorage.getItem(KEY) || '{"accounts":[],"ratings":[],"matches":[],"session":null}');
-  const subs = { auth: [], users: [], ratings: [], matches: [] };
+  const subs = { auth: [], users: [], ratings: [], matches: [], votes: [] };
   const values = () => {
     const d = load();
     const acc = d.accounts.find((a) => a.uid === d.session);
@@ -66,6 +73,7 @@ function demoBackend() {
       users: d.accounts.map((a) => ({ id: a.uid, name: a.name, createdAt: a.createdAt })),
       ratings: d.ratings,
       matches: d.matches,
+      votes: d.votes || [],
     };
   };
   const emit = () => { const v = values(); for (const k in subs) subs[k].forEach((cb) => cb(v[k])); };
@@ -107,6 +115,10 @@ function demoBackend() {
       });
     },
     async saveMatch(match) { save((d) => { d.matches.push({ id: id(), ...match }); }); },
+    async saveMatchAs(mid, match) { save((d) => { d.matches = d.matches.filter((m) => m.id !== mid); d.matches.push({ id: mid, ...match }); }); },
+    watchVotes: (date, cb) => sub("votes")((all) => cb(all.filter((v) => v.match === date))),
+    async vote(date, uid) { save((d) => { d.votes = (d.votes || []).filter((v) => v.id !== `${date}_${uid}`); d.votes.push({ id: `${date}_${uid}`, match: date, uid, at: Date.now() }); }); },
+    async unvote(date, uid) { save((d) => { d.votes = (d.votes || []).filter((v) => v.id !== `${date}_${uid}`); }); },
     async deleteMatch(mid) { save((d) => { d.matches = d.matches.filter((m) => m.id !== mid); }); },
     async updateMatch(mid, data) { save((d) => { Object.assign(d.matches.find((m) => m.id === mid), data); }); },
     watchBanned: (cb) => { cb([]); return () => {}; },
