@@ -37,6 +37,17 @@ async function firebaseBackend() {
       F.setDoc(F.doc(db, "ratings", `${rater}_${target}`), { rater, target, ...notes, updatedAt: Date.now() }),
     saveMatch: (match) => F.addDoc(F.collection(db, "matches"), match),
     deleteMatch: (id) => F.deleteDoc(F.doc(db, "matches", id)),
+    updateMatch: (id, data) => F.updateDoc(F.doc(db, "matches", id), data),
+    watchBanned: (cb, onErr) => watch("banned", cb, onErr),
+    // Retire un joueur : sa fiche, son email, toutes ses notes (données et reçues), et bloque son compte
+    async deletePlayer(uid, ratingIds) {
+      const batch = F.writeBatch(db);
+      batch.set(F.doc(db, "banned", uid), { at: Date.now() });
+      batch.delete(F.doc(db, "users", uid));
+      batch.delete(F.doc(db, "emails", uid));
+      ratingIds.slice(0, 450).forEach((id) => batch.delete(F.doc(db, "ratings", id)));
+      await batch.commit();
+    },
   };
 }
 
@@ -94,6 +105,14 @@ function demoBackend() {
     },
     async saveMatch(match) { save((d) => { d.matches.push({ id: id(), ...match }); }); },
     async deleteMatch(mid) { save((d) => { d.matches = d.matches.filter((m) => m.id !== mid); }); },
+    async updateMatch(mid, data) { save((d) => { Object.assign(d.matches.find((m) => m.id === mid), data); }); },
+    watchBanned: (cb) => { cb([]); return () => {}; },
+    async deletePlayer(uid) {
+      save((d) => {
+        d.accounts = d.accounts.filter((a) => a.uid !== uid);
+        d.ratings = d.ratings.filter((r) => r.rater !== uid && r.target !== uid);
+      });
+    },
     firstUid: () => load().accounts[0]?.uid,
   };
 }

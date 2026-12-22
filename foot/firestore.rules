@@ -9,15 +9,22 @@ service cloud.firestore {
       return signedIn() && request.auth.token.email in ['mohamed.errebache@gmail.com'];
     }
 
+    // Compte retiré par l'admin : il ne peut plus rien écrire
+    function banned() {
+      return exists(/databases/$(database)/documents/banned/$(request.auth.uid));
+    }
+
     function note(v) { return v is int && v >= 1 && v <= 10; }
 
     // Profils des joueurs : chacun crée et modifie uniquement le sien
     match /users/{uid} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == uid
+      allow create, update: if signedIn()
+        && (isAdmin() || (request.auth.uid == uid && !banned()))
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 40;
+      allow delete: if isAdmin();
     }
 
     // Emails : lisibles seulement par le joueur lui-même et par l'admin
@@ -25,12 +32,14 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow write: if signedIn() && request.auth.uid == uid
         && request.resource.data.email == request.auth.token.email;
+      allow delete: if isAdmin();
     }
 
     // Notes : une note par couple (noteur, noté), jamais sur soi-même
     match /ratings/{id} {
       allow read: if signedIn();
-      allow create, update: if signedIn()
+      allow delete: if isAdmin();
+      allow create, update: if signedIn() && !banned()
         && request.resource.data.rater == request.auth.uid
         && request.resource.data.target != request.auth.uid
         && id == request.auth.uid + '_' + request.resource.data.target
@@ -38,6 +47,12 @@ service cloud.firestore {
         && note(request.resource.data.def)
         && note(request.resource.data.mid)
         && note(request.resource.data.att);
+    }
+
+    // Comptes retirés : seul l'admin peut en ajouter ou en enlever
+    match /banned/{uid} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
     }
 
     // Matchs : lecture pour tous les joueurs, écriture réservée à l'admin
