@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ma.t3azila.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'ma.t3azila.app'
+        minSdk 26
+        targetSdk 34
+        // Le numéro de build GitHub sert de version : chaque APK remplace le précédent
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
+        versionName '1.' + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+
+    signingConfigs {
+        // Clé de signature fixe (dans le dépôt) pour que les mises à jour s'installent par-dessus
+        shared {
+            storeFile file('t3azila.keystore')
+            storePassword 't3azila-apk'
+            keyAlias 't3azila'
+            keyPassword 't3azila-apk'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.shared }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
