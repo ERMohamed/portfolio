@@ -3,7 +3,6 @@ import { DEMO, getBackend, errorText } from "./backend.js";
 import { CATS, balance, teamAvg } from "./balance.js";
 
 const LABELS = { gk: "Gardien", def: "Défense", mid: "Milieu", att: "Attaque" };
-const SHORT = { gk: "GAR", def: "DÉF", mid: "MIL", att: "ATT" };
 const DEFAULT_NOTE = 5; // niveau supposé d'un joueur que personne n'a encore noté
 
 const root = document.querySelector("#app");
@@ -54,81 +53,86 @@ const myRating = (uid) => state.ratings.find((r) => r.rater === state.me.uid && 
 
 /* ---------- rendu ---------- */
 
+const LOGO = `<div class="logo">T<span>3</span>AZILA</div>`;
+
 function render() {
   if (state.me === undefined) { root.innerHTML = `<p class="loading">Chargement…</p>`; return; }
   root.innerHTML = state.me ? appView() : authView();
 }
 
+const demoBanner = () =>
+  `<p class="demo">Mode démo : Firebase n'est pas encore configuré, les données restent dans ce navigateur.</p>`;
+
 function authView() {
   const reg = state.authMode === "register";
   return `
   <main class="auth">
-    <div class="brand big"><span class="ball"></span>Five</div>
-    <p class="tag">Notez-vous entre joueurs, l'appli forme deux équipes de 5 du même niveau.</p>
-    ${DEMO ? demoBanner() : ""}
-    <form class="card" data-form="auth" novalidate>
-      <h1>${reg ? "Inscription" : "Connexion"}</h1>
-      ${reg ? `<label>Nom du joueur<input name="name" required minlength="2" maxlength="40" autocomplete="nickname" placeholder="Ex. Yassine" value="${esc(state.form.name)}"></label>` : ""}
-      <label>Email<input name="email" type="email" required autocomplete="email" placeholder="toi@exemple.com" value="${esc(state.form.email)}"></label>
-      <label>Mot de passe<input name="password" type="password" required minlength="6" autocomplete="${reg ? "new-password" : "current-password"}" placeholder="6 caractères minimum"></label>
-      ${state.authError ? `<p class="error" role="alert">${esc(state.authError)}</p>` : ""}
-      <button class="btn primary" ${state.busy ? "disabled" : ""}>${reg ? "Créer mon compte" : "Se connecter"}</button>
-      <p class="switch">
-        ${reg ? "Déjà inscrit ?" : "Pas encore de compte ?"}
-        <button type="button" class="link" data-action="auth-mode">${reg ? "Se connecter" : "S'inscrire"}</button>
-        ${!reg && !DEMO ? `<br><button type="button" class="link" data-action="reset">Mot de passe oublié</button>` : ""}
-      </p>
-    </form>
+    <div class="auth-in">
+      ${LOGO}
+      <h1>${reg ? "Créer un compte" : "Connexion"}</h1>
+      ${DEMO ? demoBanner() : ""}
+      <form data-form="auth" novalidate>
+        ${state.authError ? `<div class="alert" role="alert">${esc(state.authError)}</div>` : ""}
+        ${reg ? `<div class="field"><label for="nom">Nom du joueur</label><input id="nom" name="name" required minlength="2" maxlength="40" autocomplete="nickname" placeholder="Ex. Yassine" value="${esc(state.form.name)}"></div>` : ""}
+        <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email" placeholder="toi@exemple.ma" value="${esc(state.form.email)}"></div>
+        <div class="field"><label for="mdp">Mot de passe</label><input id="mdp" name="password" type="password" required minlength="6" autocomplete="${reg ? "new-password" : "current-password"}" placeholder="${reg ? "6 caractères minimum" : "Ton mot de passe"}">
+          ${!reg && !DEMO ? `<button type="button" class="link forgot" data-action="reset">Mot de passe oublié ?</button>` : ""}
+        </div>
+        <button class="btn primary" ${state.busy ? "disabled" : ""}>${reg ? "Créer mon compte" : "Se connecter"}</button>
+      </form>
+      <p class="switch">${reg ? "Déjà inscrit ?" : "Pas encore de compte ?"}
+        <button type="button" class="link" data-action="auth-mode">${reg ? "Se connecter" : "S'inscrire"}</button></p>
+    </div>
   </main>`;
 }
-
-const demoBanner = () =>
-  `<p class="demo">Mode démo : Firebase n'est pas encore configuré, les données restent dans ce navigateur.</p>`;
 
 function appView() {
   const st = stats();
   const me = st.get(state.me.uid);
+  const tabs = [["players", "Joueurs", "Joueurs"], ["match", "Match", "Nouveau match"], ["history", "Historique", "Historique"]];
+  const view = state.tab === "players" ? playersView(st) : state.tab === "match" ? matchView(st) : historyView();
   return `
   <header class="top">
-    <div class="brand"><span class="ball"></span>Five</div>
-    <div class="who">
-      <span>${esc(me?.name || state.me.email)}${isAdmin() ? ` <b class="chip">Admin</b>` : ""}</span>
-      <button class="link" data-action="logout">Déconnexion</button>
-    </div>
+    ${LOGO}
+    <nav class="nav" aria-label="Navigation principale">
+      ${tabs.map(([id, short, long]) => `<button data-action="tab" data-tab="${id}" ${state.tab === id ? `aria-current="page"` : ""}><span class="m">${short}</span><span class="d">${long}</span></button>`).join("")}
+    </nav>
+    <div class="who"><span>${esc(me?.name || state.me.email)}${isAdmin() ? " · Admin" : ""}</span><button class="link" data-action="logout">Déconnexion</button></div>
   </header>
   ${DEMO ? demoBanner() : ""}
-  <nav class="tabs">
-    <button data-action="tab" data-tab="players" class="${state.tab === "players" ? "on" : ""}">Joueurs <i>${state.users.length}</i></button>
-    <button data-action="tab" data-tab="matches" class="${state.tab === "matches" ? "on" : ""}">Matchs <i>${state.matches.length}</i></button>
-  </nav>
-  <main>${state.tab === "players" ? playersView(st) : state.draft ? draftView(st) : matchesView()}</main>`;
+  <main class="page ${state.tab}">${view}</main>`;
 }
 
 function playersView(st) {
   const list = [...st.values()].sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || a.name.localeCompare(b.name));
   const others = list.filter((p) => p.uid !== state.me.uid);
   const done = others.filter((p) => myRating(p.uid)).length;
+  let rank = 0;
   return `
-  <section class="head">
+  <div class="title">
     <h1>Joueurs</h1>
-    <p>${others.length ? `Tu as noté ${done} joueur${done > 1 ? "s" : ""} sur ${others.length}.` : "Tu es le premier inscrit. Partage le lien aux autres joueurs."}</p>
-  </section>
-  <ul class="players">
-    ${list.map((p, i) => {
+    <p class="sub">Classement · note globale sur 10${others.length ? ` · tu as noté ${done} joueur${done > 1 ? "s" : ""} sur ${others.length}` : ""}</p>
+  </div>
+  ${others.length ? "" : `<p class="sub">Tu es le premier inscrit. Partage le lien aux autres joueurs.</p>`}
+  <ul class="list players">
+    <li class="prow phead" aria-hidden="true"><span>#</span><span>Joueur</span><span class="num">Globale</span><span class="num cell">Gardien</span><span class="num cell">Défense</span><span class="num cell">Milieu</span><span class="num cell">Attaque</span><span class="num cell">Notes</span><span></span></li>
+    ${list.map((p) => {
       const self = p.uid === state.me.uid;
       const mine = !self && myRating(p.uid);
+      const none = !p.count;
+      const canReset = !self && isAdmin() && state.emails.some((e) => e.id === p.uid);
       return `
-      <li class="player ${self ? "self" : ""}">
-        <span class="rank">${i + 1}</span>
-        <div class="info">
-          <strong>${esc(p.name)}${self ? ` <b class="chip ghost">Toi</b>` : ""}</strong>
-          <div class="cats">${CATS.map((c) => `<span><abbr title="${LABELS[c]}">${SHORT[c]}</abbr> ${fmt(p[c])}</span>`).join("")}</div>
-          <small>${p.count ? `${p.count} note${p.count > 1 ? "s" : ""} reçue${p.count > 1 ? "s" : ""}` : "Pas encore noté"}</small>
-        </div>
-        <div class="score ${p.overall == null ? "none" : ""}">${fmt(p.overall)}<small>/10</small></div>
-        ${self ? `<span class="btn ghost off">Tu ne peux pas te noter</span>`
-               : `<button class="btn ${mine ? "ghost" : "primary"}" data-action="rate" data-uid="${p.uid}">${mine ? "Modifier ma note" : "Noter"}</button>`}
-        ${!self && isAdmin() && state.emails.some((e) => e.id === p.uid) ? `<button class="link admin" data-action="reset-user" data-uid="${p.uid}">Réinitialiser son mot de passe</button>` : ""}
+      <li class="prow ${self ? "self" : ""}">
+        <span class="rank">${none ? "–" : ++rank}</span>
+        <span class="name">${esc(p.name)}${self ? ` <em class="me">· moi</em>` : ""}${none ? ` <em class="d">· pas encore noté</em>` : ""}</span>
+        <span class="global num">${fmt(p.overall)}</span>
+        ${CATS.map((c) => `<span class="cell num">${fmt(p[c])}</span>`).join("")}
+        <span class="cell num soft">${p.count}</span>
+        <span class="act">${self
+          ? `<span class="moi m">Moi</span><span class="moi d">Tu ne peux pas te noter</span>`
+          : `<button class="nb ${mine ? "ghost" : ""}" data-action="rate" data-uid="${p.uid}">${mine ? "Modifier" : "Noter"}</button>`}</span>
+        <span class="detail">${none ? "Pas encore noté" : `Gar. ${fmt(p.gk)} · Déf. ${fmt(p.def)} · Mil. ${fmt(p.mid)} · Att. ${fmt(p.att)} · ${p.count} note${p.count > 1 ? "s" : ""}`}${self ? " · tu ne peux pas te noter" : ""}</span>
+        ${canReset ? `<button class="link adm" data-action="reset-user" data-uid="${p.uid}">Réinitialiser son mot de passe</button>` : ""}
       </li>`;
     }).join("")}
   </ul>`;
@@ -137,56 +141,69 @@ function playersView(st) {
 function teamCard(title, team) {
   const keeper = [...team.players].sort((a, b) => b.gk - a.gk)[0];
   return `
-  <div class="team">
-    <h3>${title}<span>${fmt(team.avg)}<small> de moyenne</small></span></h3>
-    <ol>${team.players.map((p) => `<li><span>${esc(p.name)}${p.uid === keeper.uid ? ` <b class="chip ghost">Gardien conseillé</b>` : ""}</span><b>${fmt(p.overall)}</b></li>`).join("")}</ol>
+  <section class="team">
+    <div class="team-head"><h2>${title}</h2><div class="avg">Moyenne <strong>${fmt(team.avg)}</strong></div></div>
+    <ul>${team.players.map((p) => `<li><span>${esc(p.name)}</span><span class="soft">${fmt(p.overall)}</span></li>`).join("")}</ul>
+    <div class="keeper">Gardien conseillé : <strong>${esc(keeper.name)}</strong></div>
+  </section>`;
+}
+
+function historyView() {
+  const list = [...state.matches].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+  if (!list.length) return `
+    <div class="title"><h1>Historique</h1></div>
+    <div class="empty"><h2>Aucun match pour l'instant</h2><p>Les matchs enregistrés apparaîtront ici, avec la date et les deux équipes.</p></div>`;
+  const names = (t) => t.players.map((p) => esc(p.name)).join(", ");
+  return `
+  <div class="title"><h1>Historique</h1></div>
+  <div class="list hist">
+    <div class="hrow hhead" aria-hidden="true"><span>Date</span><span>Équipe A</span><span>Équipe B</span><span></span></div>
+    ${list.map((m) => `
+    <article class="hrow">
+      <h2>${esc(frDate(m.date))}</h2>
+      <p><strong>Équipe A</strong> <span class="soft">· ${fmt(m.teamA.avg)}</span><br>${names(m.teamA)}</p>
+      <p><strong>Équipe B</strong> <span class="soft">· ${fmt(m.teamB.avg)}</span><br>${names(m.teamB)}</p>
+      <span>${isAdmin() ? `<button class="link danger" data-action="del-match" data-id="${m.id}">Supprimer</button>` : ""}</span>
+    </article>`).join("")}
   </div>`;
 }
 
-function matchesView() {
-  const list = [...state.matches].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
-  return `
-  <section class="head">
-    <h1>Matchs</h1>
-    ${isAdmin() ? `<button class="btn primary" data-action="new-match">Nouveau match</button>` : `<p>L'admin choisit les 10 joueurs, l'appli forme les équipes.</p>`}
-  </section>
-  ${list.length ? list.map((m) => `
-    <article class="match">
-      <header><h2>${esc(frDate(m.date))}</h2>${isAdmin() ? `<button class="link danger" data-action="del-match" data-id="${m.id}">Supprimer</button>` : ""}</header>
-      <div class="teams">${teamCard("Équipe A", m.teamA)}${teamCard("Équipe B", m.teamB)}</div>
-    </article>`).join("") : `<p class="empty">Aucun match pour l'instant.</p>`}`;
-}
-
-function draftView(st) {
+function matchView(st) {
+  if (!isAdmin()) return `
+    <div class="title"><h1>Match</h1></div>
+    <div class="empty"><h2>Réservé à l'admin</h2><p>L'admin choisit la date et les 10 joueurs, puis l'application forme deux équipes de même niveau. Les matchs enregistrés sont dans l'historique.</p></div>`;
+  if (!state.draft) state.draft = { date: today(), selected: new Set(), teams: null, variant: 0 };
   const d = state.draft;
-  const list = [...st.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const n = d.selected.size;
-  if (d.teams) {
-    return `
-    <section class="head"><h1>Équipes proposées</h1><p>${esc(frDate(d.date))}</p></section>
-    <div class="teams">${teamCard("Équipe A", d.teams.teamA)}${teamCard("Équipe B", d.teams.teamB)}</div>
-    <div class="actions">
-      <button class="btn ghost" data-action="draft-back">Changer les joueurs</button>
-      <button class="btn ghost" data-action="reshuffle">Autre répartition</button>
-      <button class="btn primary" data-action="save-match" ${state.busy ? "disabled" : ""}>Enregistrer le match</button>
-    </div>`;
-  }
+  const list = [...st.values()].sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || a.name.localeCompare(b.name));
+  const n = d.selected.size, left = 10 - n;
   return `
-  <section class="head">
-    <h1>Nouveau match</h1>
-    <label class="inline">Date <input type="date" data-field="date" value="${d.date}"></label>
-  </section>
-  <p class="count ${n === 10 ? "ok" : ""}">${n} / 10 joueurs sélectionnés</p>
-  ${list.length < 10 ? `<p class="empty">Il faut au moins 10 joueurs inscrits (${list.length} pour l'instant).</p>` : ""}
-  <ul class="pick">
-    ${list.map((p) => {
-      const on = d.selected.has(p.uid);
-      return `<li><label class="${on ? "on" : ""}"><input type="checkbox" data-pick="${p.uid}" ${on ? "checked" : ""} ${!on && n >= 10 ? "disabled" : ""}><span>${esc(p.name)}</span><b>${fmt(p.overall)}</b></label></li>`;
-    }).join("")}
-  </ul>
-  <div class="actions sticky">
-    <button class="btn ghost" data-action="cancel-draft">Annuler</button>
-    <button class="btn primary" data-action="make-teams" ${n === 10 ? "" : "disabled"}>Former les équipes</button>
+  <div class="match-layout ${d.teams ? "has-teams" : ""}">
+    <section class="select">
+      <div class="title"><h1>Nouveau match</h1><p class="sub">Admin · choisis la date et 10 joueurs</p></div>
+      <div class="field"><label for="date">Date du match</label><input id="date" type="date" data-field="date" value="${d.date}"></div>
+      <div class="count" aria-live="polite"><span>${n} / 10</span> joueurs sélectionnés</div>
+      ${list.length < 10 ? `<p class="sub">Il faut au moins 10 joueurs inscrits (${list.length} pour l'instant).</p>` : ""}
+      <div class="list picks">
+        ${list.map((p) => {
+          const on = d.selected.has(p.uid);
+          return `<label><input type="checkbox" data-pick="${p.uid}" ${on ? "checked" : ""} ${!on && n >= 10 ? "disabled" : ""}><span>${esc(p.name)}</span><span class="soft">${p.overall == null ? "Pas encore noté" : fmt(p.overall)}</span></label>`;
+        }).join("")}
+      </div>
+      <div class="cta">
+        <button class="btn primary" data-action="make-teams" ${n === 10 ? "" : "disabled"}>Former les équipes</button>
+        ${n === 10 ? "" : `<p class="hint">Encore ${left} joueur${left > 1 ? "s" : ""} à sélectionner</p>`}
+      </div>
+    </section>
+    ${d.teams ? `
+    <section class="proposal">
+      <div class="title"><h1>Équipes proposées</h1><p class="sub date">${esc(frDate(d.date))}</p></div>
+      <div class="teams">${teamCard("Équipe A", d.teams.teamA)}${teamCard("Équipe B", d.teams.teamB)}</div>
+      <div class="cta row">
+        <button class="btn primary" data-action="save-match" ${state.busy ? "disabled" : ""}>Enregistrer le match</button>
+        <button class="btn ghost" data-action="reshuffle">Autre répartition</button>
+        <button class="link back" data-action="draft-back">Changer les joueurs</button>
+      </div>
+    </section>` : ""}
   </div>`;
 }
 
@@ -220,17 +237,18 @@ function openRate(uid) {
   const mine = myRating(uid);
   dialog.innerHTML = `
   <form method="dialog" data-form="rate" data-uid="${uid}">
-    <h2>Noter ${esc(user.name)}</h2>
+    <div class="title"><h1>Noter ${esc(user.name)}</h1><p class="sub">De 1 à 10 pour chaque poste.</p></div>
+    <div class="sliders">
     ${CATS.map((c) => `
-      <label class="slider">
-        <span>${LABELS[c]}</span>
-        <input type="range" name="${c}" min="1" max="10" step="1" value="${mine?.[c] ?? 5}">
-        <output>${mine?.[c] ?? 5}</output>
-      </label>`).join("")}
-    <p class="total">Note globale : <b data-total></b> / 10</p>
-    <div class="actions">
+      <div class="slider">
+        <div><label for="note-${c}">${LABELS[c]}</label><output>${mine?.[c] ?? 5}</output></div>
+        <input id="note-${c}" class="rg" type="range" name="${c}" min="1" max="10" step="1" value="${mine?.[c] ?? 5}">
+      </div>`).join("")}
+    </div>
+    <div class="total" aria-live="polite"><div>Note globale</div><div class="big"><b data-total></b><span> /10</span></div></div>
+    <div class="sheet-actions">
       <button type="button" class="btn ghost" data-action="close-rate">Annuler</button>
-      <button class="btn primary" value="ok">Enregistrer</button>
+      <button class="btn primary" value="ok">Valider</button>
     </div>
   </form>`;
   updateTotal();
@@ -239,7 +257,11 @@ function openRate(uid) {
 
 function updateTotal() {
   const inputs = [...dialog.querySelectorAll("input[type=range]")];
-  inputs.forEach((i) => (i.nextElementSibling.textContent = i.value));
+  inputs.forEach((i) => {
+    i.closest(".slider").querySelector("output").textContent = i.value;
+    const pct = Math.round(((i.value - 1) / 9) * 100) + "%";
+    i.style.background = `linear-gradient(to right, var(--lime) ${pct}, var(--line) ${pct})`;
+  });
   dialog.querySelector("[data-total]").textContent = fmt(inputs.reduce((s, i) => s + +i.value, 0) / inputs.length);
 }
 
@@ -266,8 +288,6 @@ const ACTIONS = {
   tab: (el) => { state.tab = el.dataset.tab; },
   rate: (el) => openRate(el.dataset.uid),
   "close-rate": () => dialog.close(),
-  "new-match": () => { state.draft = { date: today(), selected: new Set(), teams: null, variant: 0 }; },
-  "cancel-draft": () => { state.draft = null; },
   "draft-back": () => { state.draft.teams = null; },
   "make-teams": () => { state.draft.variant = 0; buildTeams(); },
   reshuffle: () => { state.draft.variant++; buildTeams(); },
@@ -275,6 +295,7 @@ const ACTIONS = {
     const { date, teams } = state.draft;
     await be.saveMatch({ date, createdAt: Date.now(), ...teams });
     state.draft = null;
+    state.tab = "history";
     toast("Match enregistré.");
   },
   async "del-match"(el) {
@@ -303,6 +324,7 @@ document.addEventListener("change", (ev) => {
   const t = ev.target;
   if (t.dataset.pick && state.draft) {
     t.checked ? state.draft.selected.size < 10 && state.draft.selected.add(t.dataset.pick) : state.draft.selected.delete(t.dataset.pick);
+    state.draft.teams = null; // la sélection a changé : les équipes sont à refaire
     render();
   } else if (t.dataset.field === "date" && state.draft && t.value) state.draft.date = t.value;
 });

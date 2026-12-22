@@ -1,4 +1,4 @@
-# Five — équipes de foot équilibrées
+# T3AZILA — équipes de foot équilibrées
 
 Site statique (HTML + JavaScript, aucun build) servi par GitHub Pages à l'adresse `/foot/`.
 Les comptes et les données sont dans Firebase (offre gratuite).
