@@ -13,4 +13,4 @@ export const firebaseConfig = {
 
 // 2) Emails des administrateurs (ceux qui créent les matchs).
 //    Mets le même email dans firestore.rules.
-export const ADMIN_EMAILS = ["ton-email@exemple.com"];
+export const ADMIN_EMAILS = ["mohamed.errebache@gmail.com"];

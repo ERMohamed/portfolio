@@ -6,7 +6,7 @@ service cloud.firestore {
 
     // Mets ici le même email que dans config.js (ADMIN_EMAILS)
     function isAdmin() {
-      return signedIn() && request.auth.token.email in ['ton-email@exemple.com'];
+      return signedIn() && request.auth.token.email in ['mohamed.errebache@gmail.com'];
     }
 
     function note(v) { return v is int && v >= 1 && v <= 10; }
