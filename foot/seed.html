@@ -18,10 +18,11 @@ a{color:#c8f542}
 <body>
 <h1>Ajouter 10 joueurs de test</h1>
 <p>Crée 10 comptes <code>joueur1@five-test.com</code> … <code>joueur10@five-test.com</code> et les fait se noter entre eux. À utiliser une seule fois, pour tester.</p>
-<label>Mot de passe commun des comptes de test (6 caractères minimum)
-<input id="pw" type="text" minlength="6" placeholder="Choisis un mot de passe"></label>
+<label>Mot de passe commun des comptes de test (laisse vide pour en générer un)
+<input id="pw" type="password" minlength="6" placeholder="Laisse vide : généré automatiquement"></label>
 <button id="go">Créer les 10 joueurs</button>
 <pre id="log" aria-live="polite"></pre>
+<p id="reveal" hidden><button id="show" type="button">Afficher le mot de passe des comptes de test</button> <code id="secret" hidden></code></p>
 <p><a href="./">Retour à l'application</a></p>
 <script type="module">
 import { firebaseConfig } from "./config.js";
@@ -53,9 +54,12 @@ async function account(email, password) {
   }
 }
 
+document.querySelector("#show").onclick = () => { document.querySelector("#secret").hidden = false; };
 document.querySelector("#go").onclick = async (ev) => {
-  const pw = document.querySelector("#pw").value;
+  let pw = document.querySelector("#pw").value;
+  if (!pw) pw = "T3-" + Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) => n.toString(36)).join("");
   if (pw.length < 6) return log("Mot de passe trop court.");
+  document.querySelector("#secret").textContent = pw;
   ev.target.disabled = true;
   try {
     const users = [];
@@ -74,6 +78,7 @@ document.querySelector("#go").onclick = async (ev) => {
       }));
     }
     log(`${n} notes enregistrées.\nTerminé. Retourne sur l'application.`);
+    document.querySelector("#reveal").hidden = false;
   } catch (e) {
     log("Erreur : " + e.message + "\nVérifie que la méthode e-mail/mot de passe est activée et que les règles Firestore sont publiées.");
     ev.target.disabled = false;
