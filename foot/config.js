@@ -3,10 +3,12 @@
 //    Tant que ce bloc n'est pas rempli, le site tourne en MODE DÉMO :
 //    les données restent dans le navigateur et ne sont pas partagées.
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  appId: "",
+  apiKey: "AIzaSyAVIgO0cfH0Sq0lSChJBbG57NZi3YIwR3E",
+  authDomain: "kooraappweb.firebaseapp.com",
+  projectId: "kooraappweb",
+  storageBucket: "kooraappweb.firebasestorage.app",
+  messagingSenderId: "443084831116",
+  appId: "1:443084831116:web:18931b774d4cab06eafea9",
 };
 
 // 2) Emails des administrateurs (ceux qui créent les matchs).
