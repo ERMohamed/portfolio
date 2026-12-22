@@ -1,0 +1,38 @@
+# Five — équipes de foot équilibrées
+
+Site statique (HTML + JavaScript, aucun build) servi par GitHub Pages à l'adresse `/foot/`.
+Les comptes et les données sont dans Firebase (offre gratuite).
+
+## Fonctionnement
+
+- Chaque joueur s'inscrit puis se connecte.
+- Il note chaque autre joueur de 1 à 10 sur 4 postes : gardien, défense, milieu, attaque. Il ne peut pas se noter lui-même.
+- La note d'un joueur = moyenne des notes reçues par poste, puis moyenne des 4 postes.
+- L'admin crée un match, coche 10 joueurs, et l'application propose les 2 équipes de 5 les plus proches en niveau (les 126 partages possibles sont comparés). Un joueur encore jamais noté compte pour 5/10.
+
+## Mise en service (une seule fois)
+
+1. Sur https://console.firebase.google.com, crée un projet.
+2. **Authentication** > Méthode de connexion > active **Adresse e-mail/Mot de passe**.
+3. **Authentication** > Paramètres > Domaines autorisés > ajoute `errebache.is-a.dev`.
+4. **Firestore Database** > Créer une base (mode production).
+5. Firestore > onglet **Règles** : colle le contenu de `firestore.rules`, remplace `ton-email@exemple.com` par l'email de l'admin, puis **Publier**.
+6. Paramètres du projet > Tes applications > ajoute une application **Web**, copie `firebaseConfig` dans `config.js`.
+7. Dans `config.js`, mets le même email admin dans `ADMIN_EMAILS`.
+8. Commit + push sur `main` : GitHub Pages publie le site.
+
+L'admin doit s'inscrire en premier avec son email, avant de partager le lien.
+La clé `apiKey` de Firebase n'est pas un secret : la sécurité vient des règles Firestore.
+
+Tant que `config.js` est vide, le site fonctionne en mode démo (données dans le navigateur seulement).
+
+## Fichiers
+
+| Fichier | Rôle |
+| --- | --- |
+| `index.html` | page et styles |
+| `app.js` | écrans et actions |
+| `backend.js` | accès Firebase (ou démo locale) |
+| `balance.js` | algorithme de répartition des équipes |
+| `config.js` | configuration Firebase + emails admin |
+| `firestore.rules` | règles de sécurité à publier dans Firebase |
