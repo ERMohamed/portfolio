@@ -2,6 +2,7 @@ import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
 import { CATS, teamAvg, computeStats, makeTeams, addKeeperOrder } from "./balance.js";
 import { wallNow, nextSlot, MAX_PLAYERS } from "./schedule.js";
+import { loadDua } from "./dua.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
 
 const errorText = (e) => (has(e?.code) ? T(e.code) : e?.message || T("err_generic"));
@@ -77,6 +78,18 @@ const nameFields = (first, last) => `
   <div class="field"><label for="prenom">${T("first_label")}</label><input id="prenom" name="first" required maxlength="19" autocomplete="given-name" placeholder="${T("first_ph")}" value="${esc(first)}"></div>
   <div class="field"><label for="nom">${T("last_label")}</label><input id="nom" name="last" required maxlength="20" autocomplete="family-name" placeholder="${T("last_ph")}" value="${esc(last)}"></div>`;
 
+// Invocation affichée sur l'écran de connexion : chargée une fois par ouverture, puis posée sans redessiner le formulaire
+let dua = null;
+const duaCard = () => `<aside class="dua" lang="ar" dir="rtl" ${dua ? "" : "hidden"}><p class="dua-text">${esc(dua?.text)}</p><p class="dua-ref">${esc(dua?.ref)}</p></aside>`;
+loadDua().then((d) => {
+  dua = d;
+  const el = document.querySelector(".dua");
+  if (!el) return;
+  el.querySelector(".dua-text").textContent = d.text;
+  el.querySelector(".dua-ref").textContent = d.ref;
+  el.hidden = false;
+});
+
 function authView() {
   const reg = state.authMode === "register";
   return `
@@ -94,6 +107,7 @@ function authView() {
         </div>
         <button class="btn primary" ${state.busy ? "disabled" : ""}>${reg ? T("create_btn") : T("login_btn")}</button>
       </form>
+      ${duaCard()}
       <p class="switch">${reg ? T("have_account") : T("no_account")}
         <button type="button" class="link" data-action="auth-mode">${reg ? T("login_btn") : T("signup")}</button></p>
     </div>

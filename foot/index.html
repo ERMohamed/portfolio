@@ -7,7 +7,7 @@
 <meta name="description" content="Les joueurs se notent entre eux, l'admin choisit 10 joueurs et l'application forme deux équipes de 5 du même niveau.">
 <meta name="theme-color" content="#0C1F15">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Cairo:wght@400;600;700&family=Amiri:wght@400;700&display=swap">
 <style>
 :root{
   --bg:#0C1F15;--card:#14291D;--line:#223D2D;--ink:#F2F6EF;--soft:#A3B8A8;
@@ -64,6 +64,11 @@ input::placeholder{color:#8FA694}
 .myname{color:var(--soft);font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .auth-top{display:flex;align-items:center;justify-content:space-between}
 .lang{padding:6px 0;color:var(--soft)}
+.dua{margin:auto 0;padding:22px 20px;border-radius:16px;background:#fff;color:#0B5D2E;text-align:center}
+.dua[hidden]{display:none}
+.dua-text{font:700 22px/1.9 Amiri,"Traditional Arabic",serif;letter-spacing:0}
+.dua-ref{margin-top:10px;font:400 14px/1.4 Amiri,"Traditional Arabic",serif;color:#2F7A4C;letter-spacing:0}
+.dua + .switch{margin-top:0}
 .switch{margin-top:auto;text-align:center;color:var(--soft)}
 .switch .link{font-size:16px;padding:12px 4px}
 
@@ -264,7 +269,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1797981858","./backend.js":"./backend.js?v=1797981858","./balance.js":"./balance.js?v=1797981858","./i18n.js":"./i18n.js?v=1797981858","./schedule.js":"./schedule.js?v=1797981858","./config.js":"./config.js?v=1797981858"}}</script>
-<script type="module" src="./app.js?v=1797981858"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1797982219","./backend.js":"./backend.js?v=1797982219","./balance.js":"./balance.js?v=1797982219","./i18n.js":"./i18n.js?v=1797982219","./schedule.js":"./schedule.js?v=1797982219","./dua.js":"./dua.js?v=1797982219","./config.js":"./config.js?v=1797982219"}}</script>
+<script type="module" src="./app.js?v=1797982219"></script>
 </body>
 </html>
