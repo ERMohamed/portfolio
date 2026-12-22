@@ -5,6 +5,8 @@ Les comptes et les données sont dans Firebase (offre gratuite).
 
 ## Fonctionnement
 
+- Interface en français et en arabe (bouton de langue en haut, affichage de droite à gauche en arabe).
+
 - Chaque joueur s'inscrit puis se connecte.
 - Il note chaque autre joueur de 1 à 10 sur 4 postes : gardien, défense, milieu, attaque. Il ne peut pas se noter lui-même.
 - La note d'un joueur = moyenne des notes reçues par poste, puis moyenne des 4 postes.

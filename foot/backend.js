@@ -6,19 +6,6 @@ import { firebaseConfig } from "./config.js";
 export const DEMO = !firebaseConfig || !firebaseConfig.apiKey;
 const V = "10.12.2";
 
-const ERRORS = {
-  "auth/email-already-in-use": "Cet email a déjà un compte. Connecte-toi.",
-  "auth/invalid-email": "Email invalide.",
-  "auth/weak-password": "Mot de passe trop court (6 caractères minimum).",
-  "auth/invalid-credential": "Email ou mot de passe incorrect.",
-  "auth/wrong-password": "Email ou mot de passe incorrect.",
-  "auth/user-not-found": "Aucun compte avec cet email.",
-  "auth/too-many-requests": "Trop d'essais. Réessaie dans quelques minutes.",
-  "auth/network-request-failed": "Pas de connexion internet.",
-  "permission-denied": "Action non autorisée.",
-};
-export const errorText = (e) => ERRORS[e?.code] || e?.message || "Une erreur est survenue.";
-
 async function firebaseBackend() {
   const [{ initializeApp }, A, F] = await Promise.all([
     import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
@@ -91,7 +78,7 @@ function demoBackend() {
       save((d) => { d.session = acc.uid; });
     },
     async logout() { save((d) => { d.session = null; }); },
-    async resetPassword() { throw { message: "Indisponible en mode démo." }; },
+    async resetPassword() { throw { code: "demo/no-reset" }; },
     async saveName(uid, name) { save((d) => { d.accounts.find((a) => a.uid === uid).name = name; }); },
     async saveEmail() {},
     watchEmails: (cb) => { cb(load().accounts.map((a) => ({ id: a.uid, email: a.email }))); return () => {}; },

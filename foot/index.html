@@ -7,7 +7,7 @@
 <meta name="description" content="Les joueurs se notent entre eux, l'admin choisit 10 joueurs et l'application forme deux équipes de 5 du même niveau.">
 <meta name="theme-color" content="#0C1F15">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap">
 <style>
 :root{
   --bg:#0C1F15;--card:#14291D;--line:#223D2D;--ink:#F2F6EF;--soft:#A3B8A8;
@@ -23,7 +23,7 @@ h1{font:700 36px/1 var(--display);text-transform:uppercase;letter-spacing:.5px}
 h2{font:700 26px/1 var(--display);text-transform:uppercase;letter-spacing:.5px}
 button,input{font-family:inherit}
 .soft{color:var(--soft)}
-.num{text-align:right;font-variant-numeric:tabular-nums}
+.num{text-align:end;font-variant-numeric:tabular-nums}
 .sub{font-size:15px;color:var(--soft)}
 .sub.date::first-letter{text-transform:uppercase}
 .title{display:flex;flex-direction:column;gap:4px}
@@ -43,7 +43,7 @@ button,input{font-family:inherit}
 .nb:hover{background:var(--lime-hi)}
 .nb.ghost{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
 .nb.ghost:hover{border-color:var(--soft)}
-.link{background:none;border:0;padding:10px 0;color:var(--lime);font:600 15px var(--body);cursor:pointer;text-align:left}
+.link{background:none;border:0;padding:10px 0;color:var(--lime);font:600 15px var(--body);cursor:pointer;text-align:start}
 .link:hover{color:var(--lime-hi)}
 .link.danger{color:var(--err)}
 .field{display:flex;flex-direction:column;gap:8px}
@@ -59,7 +59,9 @@ input::placeholder{color:#8FA694}
 .auth h1{margin-top:24px}
 .auth form{display:flex;flex-direction:column;gap:18px}
 .auth .demo{margin:0}
-.forgot{align-self:flex-end;padding:10px 0 2px 12px}
+.forgot{align-self:flex-end;padding:10px 0 2px}
+.auth-top{display:flex;align-items:center;justify-content:space-between}
+.lang{padding:6px 0;color:var(--soft)}
 .switch{margin-top:auto;text-align:center;color:var(--soft)}
 .switch .link{font-size:16px;padding:12px 4px}
 
@@ -90,6 +92,12 @@ input::placeholder{color:#8FA694}
 .moi{font-size:14px;font-weight:600;color:var(--lime);width:76px;text-align:center}
 .detail,.adm{grid-column:2 / -1;font-size:13px;color:var(--soft)}
 .adm{padding:6px 0;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+
+/* notation à droite sur desktop, en feuille sur mobile */
+.players-main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.rate-panel{display:none}
+.rate-title{font:700 36px/1 var(--display);text-transform:uppercase;letter-spacing:.5px}
+form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 
 /* nouveau match */
 .match-layout,.select,.proposal{display:flex;flex-direction:column;gap:18px}
@@ -143,6 +151,14 @@ dialog form{display:flex;flex-direction:column;gap:20px}
 #toast.show{transform:translate(-50%,0)}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 
+/* arabe : police adaptée, pas d'espacement entre les lettres (il casserait les liaisons) */
+[lang=ar]{--body:Cairo,system-ui,sans-serif;--display:Cairo,system-ui,sans-serif}
+[lang=ar] *{letter-spacing:0}
+[lang=ar] .logo{font-family:"Barlow Condensed",sans-serif;letter-spacing:2px}
+[lang=ar] h1,[lang=ar] .rate-title{line-height:1.3}
+[lang=ar] .btn{font-size:18px}
+[lang=ar] .nb{font-size:16px}
+
 /* bureau */
 @media (min-width:900px){
   h1{font-size:44px}
@@ -151,7 +167,7 @@ dialog form{display:flex;flex-direction:column;gap:20px}
   .auth{align-items:center;padding:48px 24px}
   .auth-in{gap:28px}
   .auth h1{margin-top:0}
-  .switch{margin-top:0;text-align:left}
+  .switch{margin-top:0;text-align:start}
   .top{justify-content:flex-start;gap:12px 48px;padding:20px 40px;border-bottom:1px solid var(--line)}
   .nav{position:static;flex:1;display:flex;gap:28px;border:0;background:none}
   .nav button{height:auto;padding:10px 0;font-size:16px}
@@ -165,9 +181,16 @@ dialog form{display:flex;flex-direction:column;gap:20px}
   .prow .detail{display:none}
   .global{font-size:24px}
   .phead .num{font:600 14px var(--body)}
-  .moi.d{display:block;width:auto;font-weight:400;color:var(--soft);text-align:right}
+  .moi.d{display:block;width:auto;font-weight:400;color:var(--soft);text-align:end}
   .moi.m{display:none}
   .adm{grid-column:2 / 6}
+  .players-layout{display:flex;flex-wrap:wrap;align-items:flex-start;gap:32px}
+  .players-main{flex:999 1 640px;gap:20px}
+  .rate-panel{display:block;flex:1 1 320px;min-width:0;padding:24px;border-radius:16px;background:var(--card);position:sticky;top:24px}
+  .rate-title{font-size:30px}
+  .prow.sel{box-shadow:inset 3px 0 0 var(--lime)}
+  [dir=rtl] .prow.sel{box-shadow:inset -3px 0 0 var(--lime)}
+  .prow{grid-template-columns:6% 24% 11% repeat(4,10%) 7% 12%}
   .match-layout{flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:48px}
   .select{flex:1 1 380px;min-width:0}
   .has-teams .select{display:flex}
