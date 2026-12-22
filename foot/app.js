@@ -19,7 +19,7 @@ const state = {
   users: [], ratings: [], matches: [], emails: [],
   usersLoaded: false, registering: false,
   tab: "players", authMode: "login", authError: "", busy: false,
-  form: { name: "", email: "" },
+  form: { first: "", last: "", email: "" },
   rate: null, // panneau de notation desktop : { uid, gk, def, mid, att }
   draft: null, // { date, selected:Set, teams:{a,b}|null, variant }
 };
@@ -68,6 +68,10 @@ function render() {
 const demoBanner = () =>
   `<p class="demo">${T("demo")}</p>`;
 
+const nameFields = (first, last) => `
+  <div class="field"><label for="prenom">${T("first_label")}</label><input id="prenom" name="first" required maxlength="19" autocomplete="given-name" placeholder="${T("first_ph")}" value="${esc(first)}"></div>
+  <div class="field"><label for="nom">${T("last_label")}</label><input id="nom" name="last" required maxlength="20" autocomplete="family-name" placeholder="${T("last_ph")}" value="${esc(last)}"></div>`;
+
 function authView() {
   const reg = state.authMode === "register";
   return `
@@ -78,7 +82,7 @@ function authView() {
       ${DEMO ? demoBanner() : ""}
       <form data-form="auth" novalidate>
         ${state.authError ? `<div class="alert" role="alert">${esc(state.authError)}</div>` : ""}
-        ${reg ? `<div class="field"><label for="nom">${T("name_label")}</label><input id="nom" name="name" required minlength="2" maxlength="40" autocomplete="nickname" placeholder="${T("name_ph")}" value="${esc(state.form.name)}"></div>` : ""}
+        ${reg ? `<div class="two">${nameFields(state.form.first, state.form.last)}</div>` : ""}
         <div class="field"><label for="email">${T("email")}</label><input id="email" name="email" type="email" required autocomplete="email" placeholder="toi@exemple.ma" value="${esc(state.form.email)}"></div>
         <div class="field"><label for="mdp">${T("password")}</label><input id="mdp" name="password" type="password" required minlength="6" autocomplete="${reg ? "new-password" : "current-password"}" placeholder="${reg ? T("pw_ph_new") : T("pw_ph")}">
           ${!reg && !DEMO ? `<button type="button" class="link forgot" data-action="reset">${T("forgot")}</button>` : ""}
@@ -102,7 +106,7 @@ function appView() {
     <nav class="nav" aria-label="Navigation principale">
       ${tabs.map(([id, short, long]) => `<button data-action="tab" data-tab="${id}" ${state.tab === id ? `aria-current="page"` : ""}><span class="m">${short}</span><span class="d">${long}</span></button>`).join("")}
     </nav>
-    <div class="who"><span>${esc(me?.name || state.me.email)}${isAdmin() ? `<span class="d"> · ${T("admin")}</span>` : ""}</span>${LANG_BTN()}<button class="link" data-action="logout">${T("logout")}</button></div>
+    <div class="who"><button class="link myname" data-action="edit-name" title="${T("edit_name")}">${esc(me?.name || state.me.email)}${isAdmin() ? `<span class="d"> · ${T("admin")}</span>` : ""}</button>${LANG_BTN()}<button class="link" data-action="logout">${T("logout")}</button></div>
   </header>
   ${DEMO ? demoBanner() : ""}
   <main class="page ${state.tab}">${view}</main>`;
@@ -321,6 +325,21 @@ const ACTIONS = {
     toast(T("reset_sent", { email }));
   },
   lang: () => toggleLang(),
+  "edit-name"() {
+    const name = state.users.find((u) => u.id === state.me.uid)?.name || "";
+    const i = name.indexOf(" ");
+    dialog.innerHTML = `
+    <form method="dialog" data-form="profile">
+      <h1 class="rate-title">${T("edit_name")}</h1>
+      ${nameFields(i < 0 ? name : name.slice(0, i), i < 0 ? "" : name.slice(i + 1))}
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-action="close-rate">${T("cancel")}</button>
+        <button class="btn primary" value="ok">${T("save")}</button>
+      </div>
+    </form>`;
+    dialog.showModal();
+    return "norender";
+  },
   logout: () => be.logout(),
   tab: (el) => { state.tab = el.dataset.tab; },
   rate: (el) => openRate(el.dataset.uid),
@@ -382,15 +401,23 @@ document.addEventListener("submit", async (ev) => {
   if (form.dataset.form === "auth") {
     ev.preventDefault();
     const reg = state.authMode === "register";
-    const name = (data.name || "").trim();
-    state.form = { name, email: data.email || "" };
-    if (reg && name.length < 2) { state.authError = T("err_name"); return render(); }
+    const first = (data.first || "").trim(), last = (data.last || "").trim();
+    const name = `${first} ${last}`;
+    state.form = { first, last, email: data.email || "" };
+    if (reg && (!first || !last)) { state.authError = T("err_name"); return render(); }
     if (!data.email || !data.password) { state.authError = T("err_fill"); return render(); }
     state.busy = true; state.authError = ""; state.registering = reg;
     try {
       await (reg ? be.register(name, data.email, data.password) : be.login(data.email, data.password));
     } catch (e) { state.authError = errorText(e); }
     state.busy = false; state.registering = false;
+    render();
+  } else if (form.dataset.form === "profile") {
+    ev.preventDefault();
+    const first = (data.first || "").trim(), last = (data.last || "").trim();
+    if (!first || !last) return toast(T("err_name"));
+    dialog.close();
+    await run(async () => { await be.saveName(state.me.uid, `${first} ${last}`); toast(T("name_saved")); });
     render();
   } else if (form.dataset.form === "rate") {
     ev.preventDefault();
