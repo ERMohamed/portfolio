@@ -432,6 +432,24 @@ const ACTIONS = {
     return "norender";
   },
   lang: () => toggleLang(),
+  "edit-name": () => ACTIONS["adm-edit"]({ dataset: { uid: state.me.uid } }),
+  "adm-edit"(el) {
+    const uid = el.dataset.uid;
+    if (uid !== state.me.uid && !isAdmin()) return;
+    const name = state.users.find((u) => u.id === uid)?.name || "";
+    const i = name.indexOf(" ");
+    dialog.innerHTML = `
+    <form method="dialog" data-form="profile" data-uid="${uid}">
+      <h1 class="rate-title">${uid === state.me.uid ? T("edit_name") : T("adm_edit_title")}</h1>
+      ${nameFields(i < 0 ? name : name.slice(0, i), i < 0 ? "" : name.slice(i + 1))}
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-action="close-rate">${T("cancel")}</button>
+        <button class="btn primary" value="ok">${T("save")}</button>
+      </div>
+    </form>`;
+    dialog.showModal();
+    return "norender";
+  },
   logout: () => be.logout(),
   tab: (el) => { state.tab = el.dataset.tab; },
   rate: (el) => openRate(el.dataset.uid),
