@@ -20,6 +20,13 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 40;
     }
 
+    // Emails : lisibles seulement par le joueur lui-même et par l'admin
+    match /emails/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if signedIn() && request.auth.uid == uid
+        && request.resource.data.email == request.auth.token.email;
+    }
+
     // Notes : une note par couple (noteur, noté), jamais sur soi-même
     match /ratings/{id} {
       allow read: if signedIn();

@@ -15,7 +15,7 @@ const frDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { we
 
 const state = {
   me: undefined, // undefined = chargement, null = déconnecté
-  users: [], ratings: [], matches: [],
+  users: [], ratings: [], matches: [], emails: [],
   usersLoaded: false, registering: false,
   tab: "players", authMode: "login", authError: "", busy: false,
   form: { name: "", email: "" },
@@ -128,6 +128,7 @@ function playersView(st) {
         <div class="score ${p.overall == null ? "none" : ""}">${fmt(p.overall)}<small>/10</small></div>
         ${self ? `<span class="btn ghost off">Tu ne peux pas te noter</span>`
                : `<button class="btn ${mine ? "ghost" : "primary"}" data-action="rate" data-uid="${p.uid}">${mine ? "Modifier ma note" : "Noter"}</button>`}
+        ${!self && isAdmin() && state.emails.some((e) => e.id === p.uid) ? `<button class="link admin" data-action="reset-user" data-uid="${p.uid}">Réinitialiser son mot de passe</button>` : ""}
       </li>`;
     }).join("")}
   </ul>`;
@@ -250,6 +251,17 @@ const ACTIONS = {
     await be.resetPassword(email);
     toast("Email de réinitialisation envoyé.");
   },
+  async "reset-user"(el) {
+    const email = state.emails.find((e) => e.id === el.dataset.uid)?.email;
+    if (!email) return;
+    if (!el.dataset.sure) {
+      el.dataset.sure = "1";
+      el.textContent = `Confirmer : envoyer l'email à ${email}`;
+      return "norender";
+    }
+    await be.resetPassword(email);
+    toast(`Email de réinitialisation envoyé à ${email}.`);
+  },
   logout: () => be.logout(),
   tab: (el) => { state.tab = el.dataset.tab; },
   rate: (el) => openRate(el.dataset.uid),
@@ -338,6 +350,9 @@ function startWatching() {
     be.watchRatings((v) => { state.ratings = v; render(); }, onErr),
     be.watchMatches((v) => { state.matches = v; render(); }, onErr),
   ];
+  // l'email de chaque joueur est rangé à part : seuls lui et l'admin peuvent le lire
+  be.saveEmail(state.me.uid, state.me.email).catch(console.error);
+  if (isAdmin()) unsubs.push(be.watchEmails((v) => { state.emails = v; render(); }, console.error));
 }
 
 getBackend().then((b) => {
@@ -346,7 +361,7 @@ getBackend().then((b) => {
     if (user?.uid === state.me?.uid && state.me !== undefined) return;
     unsubs.forEach((u) => u && u());
     unsubs = [];
-    Object.assign(state, { me: user, users: [], ratings: [], matches: [], usersLoaded: false, draft: null, tab: "players" });
+    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, draft: null, tab: "players" });
     if (user) startWatching();
     render();
   });
