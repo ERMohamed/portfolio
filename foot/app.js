@@ -100,9 +100,32 @@ function authView() {
   </main>`;
 }
 
+// Un joueur sans prénom + nom (inscription incomplète, ancien compte) doit les saisir avant de continuer
+const needsName = (me) => {
+  const name = (me?.name || "").trim();
+  return !name.includes(" ") || name === (state.me.email || "").split("@")[0];
+};
+
+function gateView() {
+  return `
+  <main class="auth">
+    <div class="auth-in">
+      <div class="auth-top">${LOGO}${LANG_BTN()}</div>
+      <div class="title"><h1>${T("gate_title")}</h1><p class="sub">${T("gate_sub")}</p></div>
+      <form data-form="profile" novalidate>
+        <div class="two">${nameFields(state.form.first, state.form.last)}</div>
+        <button class="btn primary">${T("save")}</button>
+      </form>
+      <p class="switch"><button type="button" class="link" data-action="logout">${T("logout")}</button></p>
+    </div>
+  </main>`;
+}
+
 function appView() {
   const st = stats();
   const me = st.get(state.me.uid);
+  if (!state.usersLoaded || state.registering) return `<p class="loading">${T("loading")}</p>`;
+  if (needsName(me)) return gateView();
   const tabs = [["players", T("nav_players"), T("nav_players")], ["match", T("nav_match"), T("nav_new_match")], ["history", T("nav_history"), T("nav_history")]];
   const view = state.tab === "players" ? playersView(st) : state.tab === "match" ? matchView(st) : historyView();
   return `
@@ -522,7 +545,8 @@ document.addEventListener("submit", async (ev) => {
     const first = (data.first || "").trim(), last = (data.last || "").trim();
     if (!first || !last) return toast(T("err_name"));
     const uid = form.dataset.uid || state.me.uid;
-    dialog.close();
+    state.form = { ...state.form, first, last };
+    if (dialog.open) dialog.close();
     await run(async () => { await be.saveName(uid, `${first} ${last}`); toast(T("name_saved")); });
     render();
   } else if (form.dataset.form === "pw") {
@@ -581,9 +605,6 @@ function startWatching() {
   unsubs = [
     be.watchUsers((v) => {
       state.users = v; state.usersLoaded = true;
-      // compte sans fiche joueur (inscription interrompue) : on en crée une
-      if (state.me && !state.registering && !v.some((u) => u.id === state.me.uid))
-        be.saveName(state.me.uid, state.me.email.split("@")[0]).catch(console.error);
       render();
     }, onErr),
     be.watchRatings((v) => { state.ratings = v; render(); }, onErr),

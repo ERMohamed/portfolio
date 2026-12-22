@@ -6,6 +6,7 @@ const fr = {
   // connexion
   register_title: "Créer un compte", login_title: "Connexion",
   first_label: "Prénom", first_ph: "Ex. Yassine", last_label: "Nom", last_ph: "Ex. Alaoui",
+  gate_title: "Ton prénom et ton nom", gate_sub: "Ils s'affichent dans la liste des joueurs et dans les équipes, à la place de ton email.",
   edit_name: "Modifier mon nom", save: "Enregistrer", name_saved: "Nom enregistré.",
   email: "Email", password: "Mot de passe",
   pw_ph_new: "6 caractères minimum", pw_ph: "Ton mot de passe",
@@ -95,6 +96,7 @@ const ar = {
   other_lang: "Français",
   register_title: "إنشاء حساب", login_title: "تسجيل الدخول",
   first_label: "الاسم الشخصي", first_ph: "مثال: ياسين", last_label: "الاسم العائلي", last_ph: "مثال: العلوي",
+  gate_title: "اسمك الشخصي والعائلي", gate_sub: "يظهران في لائحة اللاعبين وفي الفريقين بدل بريدك الإلكتروني.",
   edit_name: "تعديل اسمي", save: "حفظ", name_saved: "تم حفظ الاسم.",
   email: "البريد الإلكتروني", password: "كلمة المرور",
   pw_ph_new: "6 أحرف على الأقل", pw_ph: "كلمة المرور",
