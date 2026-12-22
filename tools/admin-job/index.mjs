@@ -7,7 +7,7 @@ import { initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { wallNow, pastSlots, MAX_PLAYERS } from "../../foot/schedule.js";
-import { computeStats, makeTeams } from "../../foot/balance.js";
+import { computeStats, makeTeams, addKeeperOrder } from "../../foot/balance.js";
 
 const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
 if (!raw) {
@@ -58,6 +58,6 @@ for (const slot of pastSlots(wallNow(), 4)) {
     .sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid))
     .slice(0, MAX_PLAYERS);
   if (votes.length < MAX_PLAYERS) { console.log("Match du", slot.date, ": moins de 10 inscrits, rien à enregistrer."); continue; }
-  await ref.set({ date: slot.date, createdAt: Date.now(), auto: true, ...makeTeams(votes.map((v) => v.uid), stats, 0, false) });
+  await ref.set({ date: slot.date, createdAt: Date.now(), auto: true, ...addKeeperOrder(makeTeams(votes.map((v) => v.uid), stats, 0, false)) });
   console.log("Match du", slot.date, "enregistré dans l'historique.");
 }

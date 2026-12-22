@@ -66,7 +66,7 @@ const fr = {
   left: (v) => `Encore ${v.n} joueur${v.n > 1 ? "s" : ""} à sélectionner`,
   proposed: "Équipes proposées", save_match: "Enregistrer le match", reshuffle: "Autre répartition",
   change_players: "Changer les joueurs",
-  team_a: "Équipe A", team_b: "Équipe B", avg: "Moyenne", keeper: "Gardien conseillé :",
+  team_a: "Équipe A", team_b: "Équipe B", avg: "Moyenne", keeper: "Gardien conseillé :", gk_order: "Ordre des gardiens", gk_short: "Gardiens :",
   match_saved: "Match enregistré.",
   // historique
   history: "Historique", no_match: "Aucun match pour l'instant",
@@ -151,7 +151,7 @@ const ar = {
   left: (v) => `بقي ${v.n} للاختيار`,
   proposed: "الفريقان المقترحان", save_match: "حفظ المباراة", reshuffle: "توزيع آخر",
   change_players: "تغيير اللاعبين",
-  team_a: "الفريق أ", team_b: "الفريق ب", avg: "المعدل", keeper: "الحارس المقترح:",
+  team_a: "الفريق أ", team_b: "الفريق ب", avg: "المعدل", keeper: "الحارس المقترح:", gk_order: "ترتيب الحراس", gk_short: "الحراس:",
   match_saved: "تم حفظ المباراة.",
   history: "السجل", no_match: "لا توجد مباريات بعد",
   no_match_text: "ستظهر هنا المباريات المحفوظة مع التاريخ والفريقين.",

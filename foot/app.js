@@ -1,6 +1,6 @@
 import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
-import { CATS, teamAvg, computeStats, makeTeams } from "./balance.js";
+import { CATS, teamAvg, computeStats, makeTeams, addKeeperOrder } from "./balance.js";
 import { wallNow, nextSlot, MAX_PLAYERS } from "./schedule.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
 
@@ -164,13 +164,18 @@ function playersView(st) {
   </div>`;
 }
 
+// noms des joueurs dans l'ordre de passage au but
+const gkNames = (team) => (team.gkOrder || []).map((uid) => team.players.find((p) => p.uid === uid)).filter(Boolean).map(nameOf);
+
 function teamCard(title, team) {
   const keeper = [...team.players].sort((a, b) => b.gk - a.gk)[0];
   return `
   <section class="team">
     <div class="team-head"><h2>${title}</h2><div class="avg">${T("avg")} <strong>${team.avg.toFixed(2).replace(".", ",")}</strong></div></div>
     <ul>${team.players.map((p, i) => `<li style="--i:${i}"><span>${esc(nameOf(p))}</span><span class="soft">${fmt(p.overall)}</span></li>`).join("")}</ul>
-    <div class="keeper">${T("keeper")} <strong>${esc(nameOf(keeper))}</strong></div>
+    ${team.gkOrder
+      ? `<div class="keeper"><strong>${T("gk_order")}</strong><ol class="gko">${gkNames(team).map((n, i) => `<li><span class="rank">${i + 1}</span>${esc(n)}</li>`).join("")}</ol></div>`
+      : `<div class="keeper">${T("keeper")} <strong>${esc(nameOf(keeper))}</strong></div>`}
   </section>`;
 }
 
@@ -180,6 +185,7 @@ function historyView() {
     <div class="title"><h1>${T("history")}</h1></div>
     <div class="empty"><h2>${T("no_match")}</h2><p>${T("no_match_text")}</p></div>`;
   const names = (t) => t.players.map((p) => esc(nameOf(p))).join(", ");
+  const gkLine = (t) => (t.gkOrder ? `<span class="gkline">${T("gk_short")} ${gkNames(t).map(esc).join(getLang() === "ar" ? " ← " : " → ")}</span>` : "");
   return `
   <div class="title"><h1>${T("history")}</h1></div>
   <div class="list hist">
@@ -187,8 +193,8 @@ function historyView() {
     ${list.map((m) => `
     <article class="hrow">
       <h2>${esc(frDate(m.date))}</h2>
-      <p><strong>${T("team_a")}</strong> <span class="soft">· ${fmt(m.teamA.avg)}</span><br>${names(m.teamA)}</p>
-      <p><strong>${T("team_b")}</strong> <span class="soft">· ${fmt(m.teamB.avg)}</span><br>${names(m.teamB)}</p>
+      <p><strong>${T("team_a")}</strong> <span class="soft">· ${fmt(m.teamA.avg)}</span><br>${names(m.teamA)}${gkLine(m.teamA)}</p>
+      <p><strong>${T("team_b")}</strong> <span class="soft">· ${fmt(m.teamB.avg)}</span><br>${names(m.teamB)}${gkLine(m.teamB)}</p>
       <span class="hact">${isAdmin() ? `<button class="link" data-action="edit-match" data-id="${m.id}">${T("modify")}</button><button class="link danger" data-action="del-match" data-id="${m.id}">${T("delete")}</button>` : ""}</span>
     </article>`).join("")}
   </div>`;
@@ -214,7 +220,10 @@ function voteView(st) {
   if (state.teamSig !== undefined && sig !== state.teamSig) state.teamAnimUntil = Date.now() + 900;
   state.teamSig = sig;
   const anim = Date.now() < (state.teamAnimUntil || 0) ? "changed" : "";
-  const saved = state.matches.some((m) => m.id === `vote-${slot.date}`);
+  const savedMatch = state.matches.find((m) => m.id === `vote-${slot.date}`);
+  const saved = !!savedMatch;
+  // une fois enregistré, on affiche le match enregistré (équipes figées + ordre des gardiens)
+  const shown = full && savedMatch ? savedMatch : teams;
   const row = (v, i) => `<li><span class="rank">${i + 1}</span><span class="vname">${esc(st.get(v.uid).name)}${v.uid === state.me.uid ? ` <em class="me">· ${T("me")}</em>` : ""}</span><span class="vnote">${fmt(st.get(v.uid).overall)}</span>${isAdmin() && v.uid !== state.me.uid ? `<button class="link danger" data-action="vote-remove" data-uid="${v.uid}">${T("remove")}</button>` : ""}</li>`;
   return `${head}
   <div class="vote-layout">
@@ -232,7 +241,7 @@ function voteView(st) {
     </section>
     <section class="proposal">
       <div class="title"><h2 class="h3">${T("teams_live")}</h2><p class="sub">${full ? T("teams_live_sub") : teams ? T("teams_temp", { n: MAX_PLAYERS - ins.length }) : T("teams_wait")}</p></div>
-      ${teams ? `<div class="teams ${anim}">${teamCard(T("team_a"), teams.teamA)}${teamCard(T("team_b"), teams.teamB)}</div>` : ""}
+      ${shown ? `<div class="teams ${anim}">${teamCard(T("team_a"), shown.teamA)}${teamCard(T("team_b"), shown.teamB)}</div>` : ""}
       ${full && saved ? `<p class="sub">${T("saved_history")}</p>` : ""}
       ${full && isAdmin() ? `<div class="cta row"><button class="btn ${saved ? "ghost" : "primary"}" data-action="vote-save" data-date="${slot.date}">${T("save_history")}</button></div>` : ""}
     </section>
@@ -415,7 +424,7 @@ const ACTIONS = {
     const date = el.dataset.date;
     const ins = state.votes.filter((v) => stats().has(v.uid)).sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid)).slice(0, MAX_PLAYERS);
     if (!isAdmin() || ins.length < MAX_PLAYERS) return;
-    await be.saveMatchAs(`vote-${date}`, { date, createdAt: Date.now(), ...makeTeams(ins.map((v) => v.uid), stats(), 0, false) });
+    await be.saveMatchAs(`vote-${date}`, { date, createdAt: Date.now(), ...addKeeperOrder(makeTeams(ins.map((v) => v.uid), stats(), 0, false)) });
     toast(T("match_saved"));
   },
   "draft-back": () => { state.draft.teams = null; },
@@ -423,7 +432,7 @@ const ACTIONS = {
   reshuffle: () => { state.draft.variant++; buildTeams(); },
   async "save-match"() {
     const { date, teams } = state.draft;
-    await be.saveMatch({ date, createdAt: Date.now(), ...teams });
+    await be.saveMatch({ date, createdAt: Date.now(), ...addKeeperOrder(teams) });
     state.draft = null;
     state.tab = "history";
     toast(T("match_saved"));
@@ -439,7 +448,7 @@ const ACTIONS = {
   "edit-match"(el) {
     const m = state.matches.find((x) => x.id === el.dataset.id);
     if (!m || !isAdmin()) return;
-    state.editMatch = { id: m.id, date: m.date, a: m.teamA.players.map((p) => ({ ...p })), b: m.teamB.players.map((p) => ({ ...p })), pa: null, pb: null };
+    state.editMatch = { id: m.id, date: m.date, a: m.teamA.players.map((p) => ({ ...p })), b: m.teamB.players.map((p) => ({ ...p })), pa: null, pb: null, ga: m.teamA.gkOrder, gb: m.teamB.gkOrder };
     drawMatchEdit();
     dialog.showModal();
     return "norender";
@@ -526,8 +535,15 @@ document.addEventListener("submit", async (ev) => {
   } else if (form.dataset.form === "match") {
     ev.preventDefault();
     const e = state.editMatch;
-    const pack = (team) => ({ players: [...team].sort((x, y) => y.overall - x.overall), avg: teamAvg(team) });
-    const upd = { date: data.date || e.date, teamA: pack(e.a), teamB: pack(e.b) };
+    // un joueur échangé prend la place de celui qu'il remplace dans l'ordre des gardiens
+    const order = (team, old) => {
+      if (!old) return undefined;
+      const incoming = team.map((p) => p.uid).filter((u) => !old.includes(u));
+      return old.map((u) => (team.some((p) => p.uid === u) ? u : incoming.shift()));
+    };
+    const pack = (team, old) => ({ players: [...team].sort((x, y) => y.overall - x.overall), avg: teamAvg(team), ...(old ? { gkOrder: order(team, old) } : {}) });
+    const upd = { date: data.date || e.date, teamA: pack(e.a, e.ga), teamB: pack(e.b, e.gb) };
+    if (!e.ga) addKeeperOrder(upd);
     dialog.close();
     await run(async () => { await be.updateMatch(e.id, upd); toast(T("match_updated")); });
     render();

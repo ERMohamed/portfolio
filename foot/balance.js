@@ -79,3 +79,15 @@ export function makeTeams(uids, stats, variant = 0, shuffle = true) {
   const pack = (t) => ({ players: [...t].sort((x, y) => y.overall - x.overall), avg: teamAvg(t) });
   return { teamA: pack(a), teamB: pack(b) };
 }
+
+// Ordre de passage au but, tiré au sort dans chaque équipe : tout le monde est gardien à son tour.
+// Ajouté au moment où le match est enregistré.
+export function addKeeperOrder(teams) {
+  const shuffle = (list) => {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+  for (const t of [teams.teamA, teams.teamB]) t.gkOrder = shuffle(t.players.map((p) => p.uid));
+  return teams;
+}
