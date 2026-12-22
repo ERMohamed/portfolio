@@ -1,13 +1,15 @@
-// Répartition de 10 joueurs en 2 équipes de 5 de même niveau.
-// On teste les 126 partages possibles et on garde celui où l'écart est le plus petit :
+// Répartition des joueurs en 2 équipes de même niveau (5 contre 5 quand ils sont 10).
+// Avec un nombre impair, l'équipe A a un joueur de plus.
+// On teste tous les partages possibles (126 pour 10 joueurs) et on garde celui où l'écart est le plus petit :
 // d'abord l'écart de niveau global, puis l'écart poste par poste (gardien, défense, milieu, attaque).
 
 export const CATS = ["gk", "def", "mid", "att"];
 
 function cost(a, b) {
+  // moyennes par poste (et non sommes) : reste juste quand une équipe a un joueur de plus
   let signed = 0, abs = 0;
   for (const c of CATS) {
-    const d = a.reduce((s, p) => s + p[c], 0) - b.reduce((s, p) => s + p[c], 0);
+    const d = (a.reduce((s, p) => s + p[c], 0) / a.length - b.reduce((s, p) => s + p[c], 0) / b.length) * 5;
     signed += d;
     abs += Math.abs(d);
   }
@@ -15,7 +17,7 @@ function cost(a, b) {
 }
 
 export function allSplits(players) {
-  const n = players.length, half = n / 2, out = [];
+  const n = players.length, half = Math.ceil(n / 2), out = [];
   for (let mask = 0; mask < 1 << n; mask++) {
     if (!(mask & 1)) continue; // le joueur 0 toujours en équipe A : évite les doublons miroir
     let bits = 0;
@@ -31,7 +33,7 @@ export function allSplits(players) {
 // variant = 0 : le meilleur partage ; variant > 0 : un autre partage presque aussi équilibré
 // shuffle = false : résultat identique sur tous les appareils (utilisé pour le vote)
 export function balance(players, variant = 0, shuffle = true) {
-  if (players.length !== 10) throw new Error("Il faut exactement 10 joueurs");
+  if (players.length < 2 || players.length > 12) throw new Error("Il faut entre 2 et 12 joueurs");
   const splits = allSplits(players);
   const good = splits.filter((s) => s.cost <= splits[0].cost + 4).slice(0, 8);
   const pick = good[variant % good.length];

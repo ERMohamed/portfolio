@@ -140,11 +140,19 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 .vote-layout,.vote-main{display:flex;flex-direction:column;gap:16px}
 .vlist li{min-height:48px;padding:4px 14px;background:var(--card);display:flex;align-items:center;gap:12px;font-size:17px}
 .vlist .vname{flex:1;font-weight:500}
+.vlist .vnote{font:700 20px/1 var(--display);font-variant-numeric:tabular-nums}
 .vlist em{font-style:normal;font-size:14px;font-weight:600;color:var(--lime)}
 .empty.small{min-height:30vh}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:var(--card)}
 .seg button{height:40px;border:0;border-radius:9px;background:none;color:var(--soft);font:600 15px var(--body);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--line);color:var(--ink)}
+
+/* les équipes viennent de changer */
+@keyframes team-pop{0%{transform:scale(.97);box-shadow:0 0 0 2px var(--lime)}100%{transform:none;box-shadow:0 0 0 2px transparent}}
+@keyframes team-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.teams.changed .team{animation:team-pop .6s ease-out}
+.teams.changed .team li{animation:team-in .35s ease-out both;animation-delay:calc(var(--i) * 60ms)}
+@media (prefers-reduced-motion:reduce){.teams.changed .team,.teams.changed .team li{animation:none}}
 
 /* historique */
 .hist{background:none;gap:12px;border-radius:0;overflow:visible}
@@ -251,7 +259,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1797979470","./backend.js":"./backend.js?v=1797979470","./balance.js":"./balance.js?v=1797979470","./i18n.js":"./i18n.js?v=1797979470","./schedule.js":"./schedule.js?v=1797979470","./config.js":"./config.js?v=1797979470"}}</script>
-<script type="module" src="./app.js?v=1797979470"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1797980811","./backend.js":"./backend.js?v=1797980811","./balance.js":"./balance.js?v=1797980811","./i18n.js":"./i18n.js?v=1797980811","./schedule.js":"./schedule.js?v=1797980811","./config.js":"./config.js?v=1797980811"}}</script>
+<script type="module" src="./app.js?v=1797980811"></script>
 </body>
 </html>

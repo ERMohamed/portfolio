@@ -169,7 +169,7 @@ function teamCard(title, team) {
   return `
   <section class="team">
     <div class="team-head"><h2>${title}</h2><div class="avg">${T("avg")} <strong>${team.avg.toFixed(2).replace(".", ",")}</strong></div></div>
-    <ul>${team.players.map((p) => `<li><span>${esc(nameOf(p))}</span><span class="soft">${fmt(p.overall)}</span></li>`).join("")}</ul>
+    <ul>${team.players.map((p, i) => `<li style="--i:${i}"><span>${esc(nameOf(p))}</span><span class="soft">${fmt(p.overall)}</span></li>`).join("")}</ul>
     <div class="keeper">${T("keeper")} <strong>${esc(nameOf(keeper))}</strong></div>
   </section>`;
 }
@@ -207,9 +207,15 @@ function voteView(st) {
   const voters = state.votes.filter((v) => st.has(v.uid)).sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid));
   const ins = voters.slice(0, MAX_PLAYERS), wait = voters.slice(MAX_PLAYERS);
   const mine = voters.findIndex((v) => v.uid === state.me.uid);
-  const teams = ins.length === MAX_PLAYERS ? makeTeams(ins.map((v) => v.uid), st, 0, false) : null;
+  const full = ins.length === MAX_PLAYERS;
+  const teams = ins.length >= 2 ? makeTeams(ins.map((v) => v.uid), st, 0, false) : null;
+  // petite animation quand la composition des équipes vient de changer
+  const sig = teams ? [teams.teamA, teams.teamB].map((t) => t.players.map((p) => p.uid).join(",")).join("|") : "";
+  if (state.teamSig !== undefined && sig !== state.teamSig) state.teamAnimUntil = Date.now() + 900;
+  state.teamSig = sig;
+  const anim = Date.now() < (state.teamAnimUntil || 0) ? "changed" : "";
   const saved = state.matches.some((m) => m.id === `vote-${slot.date}`);
-  const row = (v, i) => `<li><span class="rank">${i + 1}</span><span class="vname">${esc(st.get(v.uid).name)}${v.uid === state.me.uid ? ` <em class="me">· ${T("me")}</em>` : ""}</span>${isAdmin() && v.uid !== state.me.uid ? `<button class="link danger" data-action="vote-remove" data-uid="${v.uid}">${T("remove")}</button>` : ""}</li>`;
+  const row = (v, i) => `<li><span class="rank">${i + 1}</span><span class="vname">${esc(st.get(v.uid).name)}${v.uid === state.me.uid ? ` <em class="me">· ${T("me")}</em>` : ""}</span><span class="vnote">${fmt(st.get(v.uid).overall)}</span>${isAdmin() && v.uid !== state.me.uid ? `<button class="link danger" data-action="vote-remove" data-uid="${v.uid}">${T("remove")}</button>` : ""}</li>`;
   return `${head}
   <div class="vote-layout">
     <section class="vote-main">
@@ -225,10 +231,10 @@ function voteView(st) {
       ${wait.length ? `<ol class="list vlist">${wait.map(row).join("")}</ol>` : `<p class="sub">${T("waiting_empty")}</p>`}
     </section>
     <section class="proposal">
-      <div class="title"><h2 class="h3">${T("teams_live")}</h2><p class="sub">${teams ? T("teams_live_sub") : T("need_more", { n: MAX_PLAYERS - ins.length })}</p></div>
-      ${teams ? `<div class="teams">${teamCard(T("team_a"), teams.teamA)}${teamCard(T("team_b"), teams.teamB)}</div>` : ""}
-      ${teams && saved ? `<p class="sub">${T("saved_history")}</p>` : ""}
-      ${teams && isAdmin() ? `<div class="cta row"><button class="btn ${saved ? "ghost" : "primary"}" data-action="vote-save" data-date="${slot.date}">${T("save_history")}</button></div>` : ""}
+      <div class="title"><h2 class="h3">${T("teams_live")}</h2><p class="sub">${full ? T("teams_live_sub") : teams ? T("teams_temp", { n: MAX_PLAYERS - ins.length }) : T("teams_wait")}</p></div>
+      ${teams ? `<div class="teams ${anim}">${teamCard(T("team_a"), teams.teamA)}${teamCard(T("team_b"), teams.teamB)}</div>` : ""}
+      ${full && saved ? `<p class="sub">${T("saved_history")}</p>` : ""}
+      ${full && isAdmin() ? `<div class="cta row"><button class="btn ${saved ? "ghost" : "primary"}" data-action="vote-save" data-date="${slot.date}">${T("save_history")}</button></div>` : ""}
     </section>
   </div>`;
 }
