@@ -55,6 +55,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Demandes de changement de mot de passe : écrites par l'admin, appliquées par la tâche GitHub
+    match /pwRequests/{uid} {
+      allow read, write: if isAdmin();
+    }
+
     // Matchs : lecture pour tous les joueurs, écriture réservée à l'admin
     match /matches/{id} {
       allow read: if signedIn();

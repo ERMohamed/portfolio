@@ -39,6 +39,9 @@ async function firebaseBackend() {
     deleteMatch: (id) => F.deleteDoc(F.doc(db, "matches", id)),
     updateMatch: (id, data) => F.updateDoc(F.doc(db, "matches", id), data),
     watchBanned: (cb, onErr) => watch("banned", cb, onErr),
+    // Demande de nouveau mot de passe : appliquée par la tâche GitHub (tools/admin-job)
+    requestPassword: (uid, password) => F.setDoc(F.doc(db, "pwRequests", uid), { password, at: Date.now() }),
+    watchPwRequests: (cb, onErr) => watch("pwRequests", cb, onErr),
     // Retire un joueur : sa fiche, son email, toutes ses notes (données et reçues), et bloque son compte
     async deletePlayer(uid, ratingIds) {
       const batch = F.writeBatch(db);
@@ -107,6 +110,8 @@ function demoBackend() {
     async deleteMatch(mid) { save((d) => { d.matches = d.matches.filter((m) => m.id !== mid); }); },
     async updateMatch(mid, data) { save((d) => { Object.assign(d.matches.find((m) => m.id === mid), data); }); },
     watchBanned: (cb) => { cb([]); return () => {}; },
+    async requestPassword(uid, password) { save((d) => { d.accounts.find((a) => a.uid === uid).password = password; }); },
+    watchPwRequests: (cb) => { cb([]); return () => {}; },
     async deletePlayer(uid) {
       save((d) => {
         d.accounts = d.accounts.filter((a) => a.uid !== uid);

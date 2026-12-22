@@ -20,7 +20,7 @@ const state = {
   usersLoaded: false, registering: false,
   tab: "players", authMode: "login", authError: "", busy: false,
   form: { first: "", last: "", email: "" },
-  search: { players: "", picks: "" }, editMatch: null,
+  search: { players: "", picks: "" }, editMatch: null, pwRequests: [],
   rate: null, // panneau de notation desktop : { uid, gk, def, mid, att }
   draft: null, // { date, selected:Set, teams:{a,b}|null, variant }
 };
@@ -55,6 +55,7 @@ const isAdmin = () =>
 
 // nom actuel du joueur (un match garde le nom du jour où il a été créé)
 const nameOf = (p) => state.users.find((u) => u.id === p.uid)?.name || p.name;
+const pwReq = (uid) => state.pwRequests.find((r) => r.id === uid);
 const myRating = (uid) => state.ratings.find((r) => r.rater === state.me.uid && r.target === uid);
 
 /* ---------- rendu ---------- */
@@ -166,6 +167,7 @@ function playersView(st) {
           ? `<span class="moi m">${T("me_cap")}</span><span class="moi d">${T("cant_self")}</span>`
           : `<button class="nb ${mine ? "ghost" : ""}" data-action="rate" data-uid="${p.uid}">${mine ? T("edit") : T("rate")}</button>`}</span>
         <span class="detail">${none ? T("not_rated_cap") : `${CATS.map((c) => `${T(c + "_s")} ${fmt(p[c])}`).join(" · ")} · ${T("count", { n: p.count })}`}${self ? ` · ${T("cant_self_low")}` : ""}</span>
+        ${isAdmin() && pwReq(p.uid) ? `<span class="detail pw ${pwReq(p.uid).error ? "bad" : ""}">${T(pwReq(p.uid).error ? "pw_failed" : "pw_pending")}</span>` : ""}
         ${isAdmin() ? `<span class="adm">
           <button class="link" data-action="adm-edit" data-uid="${p.uid}">${T("adm_edit")}</button>
           ${self ? "" : `<button class="link" data-action="reset-user" data-uid="${p.uid}">${T("reset_user")}</button>
@@ -359,28 +361,15 @@ const ACTIONS = {
     await be.resetPassword(email);
     toast(T("reset_sent_self"));
   },
-  async "reset-user"(el) {
-    const email = state.emails.find((e) => e.id === el.dataset.uid)?.email;
-    if (!email) { toast(T("reset_no_email")); return "norender"; }
-    if (!el.dataset.sure) {
-      el.dataset.sure = "1";
-      el.textContent = T("reset_confirm", { email });
-      return "norender";
-    }
-    await be.resetPassword(email);
-    toast(T("reset_sent", { email }));
-  },
-  lang: () => toggleLang(),
-  "edit-name": () => ACTIONS["adm-edit"]({ dataset: { uid: state.me.uid } }),
-  "adm-edit"(el) {
+  "reset-user"(el) {
     const uid = el.dataset.uid;
-    if (uid !== state.me.uid && !isAdmin()) return;
-    const name = state.users.find((u) => u.id === uid)?.name || "";
-    const i = name.indexOf(" ");
+    const user = state.users.find((u) => u.id === uid);
+    if (!user || !isAdmin()) return;
     dialog.innerHTML = `
-    <form method="dialog" data-form="profile" data-uid="${uid}">
-      <h1 class="rate-title">${uid === state.me.uid ? T("edit_name") : T("adm_edit_title")}</h1>
-      ${nameFields(i < 0 ? name : name.slice(0, i), i < 0 ? "" : name.slice(i + 1))}
+    <form method="dialog" data-form="pw" data-uid="${uid}">
+      <h1 class="rate-title">${T("pw_title", { name: esc(user.name) })}</h1>
+      <div class="field"><label for="newpw">${T("pw_label")}</label><input id="newpw" name="password" type="text" required minlength="6" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></div>
+      <p class="sub">${T("pw_hint")}</p>
       <div class="sheet-actions">
         <button type="button" class="btn ghost" data-action="close-rate">${T("cancel")}</button>
         <button class="btn primary" value="ok">${T("save")}</button>
@@ -494,6 +483,13 @@ document.addEventListener("submit", async (ev) => {
     dialog.close();
     await run(async () => { await be.saveName(uid, `${first} ${last}`); toast(T("name_saved")); });
     render();
+  } else if (form.dataset.form === "pw") {
+    ev.preventDefault();
+    if ((data.password || "").length < 6) return toast(T("pw_short"));
+    const uid = form.dataset.uid;
+    dialog.close();
+    await run(async () => { await be.requestPassword(uid, data.password); toast(T("pw_requested")); });
+    render();
   } else if (form.dataset.form === "match") {
     ev.preventDefault();
     const e = state.editMatch;
@@ -533,6 +529,7 @@ function startWatching() {
   }, console.error));
   // l'email de chaque joueur est rangé à part : seuls lui et l'admin peuvent le lire
   be.saveEmail(state.me.uid, state.me.email).catch(console.error);
+  if (isAdmin()) unsubs.push(be.watchPwRequests((v) => { state.pwRequests = v; render(); }, console.error));
   if (isAdmin()) unsubs.push(be.watchEmails((v) => { state.emails = v; render(); }, console.error));
 }
 
