@@ -155,6 +155,23 @@ function appView() {
   <main class="page ${state.tab}">${view}</main>`;
 }
 
+// Bilan de chaque joueur, recalculé à partir des matchs dont l'admin a saisi le résultat
+const hasScore = (m) => typeof m.scoreA === "number" && typeof m.scoreB === "number";
+function records() {
+  const map = new Map();
+  const get = (uid) => map.get(uid) || map.set(uid, { played: 0, won: 0, draw: 0, lost: 0 }).get(uid);
+  for (const m of state.matches) {
+    if (!hasScore(m)) continue;
+    for (const [team, mine, other] of [[m.teamA, m.scoreA, m.scoreB], [m.teamB, m.scoreB, m.scoreA]])
+      for (const p of team.players) { const r = get(p.uid); r.played++; if (mine > other) r.won++; else if (mine < other) r.lost++; else r.draw++; }
+  }
+  return map;
+}
+const recLine = (uid) => {
+  const r = records().get(uid) || { played: 0, won: 0, draw: 0, lost: 0 };
+  return `<div class="pc-rec">${["played", "won", "draw", "lost"].map((k) => `<div class="${k}"><b>${r[k]}</b><span>${T("rec_" + k)}</span></div>`).join("")}</div>`;
+};
+
 // total des points d'un joueur : somme de ses 7 moyennes
 const totalOf = (p) => (p.count ? CATS.reduce((t, c) => t + (p[c] ?? 0), 0) : null);
 const bestPos = (p) => (p.count ? [...POSITIONS].sort((a, b) => (p[b] ?? 0) - (p[a] ?? 0))[0] : null);
@@ -169,6 +186,7 @@ function cardBody(p) {
     </div>
     <div class="pc-name">${esc(p.name)}</div>
     <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
+    ${recLine(p.uid)}
     <div class="pc-stats">${CATS.map((c) => `<div><b>${fmt(p[c])}</b><span>${T(c + "_s")}</span></div>`).join("")}</div>`;
 }
 
@@ -284,6 +302,8 @@ function historyView() {
     <div class="title"><h1>${T("history")}</h1></div>
     <div class="empty"><h2>${T("no_match")}</h2><p>${T("no_match_text")}</p></div>`;
   const names = (t) => t.players.map((p) => esc(nameOf(p))).join(", ");
+  const won = (m, k) => (hasScore(m) && m["score" + k] > m["score" + (k === "A" ? "B" : "A")] ? "win" : "");
+  const wonTag = (m, k) => (won(m, k) ? ` <em class="wtag">${T("winner")}</em>` : "");
   const gkLine = (t) => (t.gkOrder ? `<span class="gkline">${T("gk_short")} ${gkNames(t).map(esc).join(getLang() === "ar" ? " ← " : " → ")}</span>` : "");
   return `
   <div class="title"><h1>${T("history")}</h1></div>
@@ -291,10 +311,10 @@ function historyView() {
     <div class="hrow hhead" aria-hidden="true"><span>${T("col_date")}</span><span>${T("team_a")}</span><span>${T("team_b")}</span><span></span></div>
     ${list.map((m) => `
     <article class="hrow">
-      <h2>${esc(frDate(m.date))}</h2>
-      <p><strong>${T("team_a")}</strong> <span class="soft">· ${fmt(m.teamA.avg)}</span><br>${names(m.teamA)}${gkLine(m.teamA)}</p>
-      <p><strong>${T("team_b")}</strong> <span class="soft">· ${fmt(m.teamB.avg)}</span><br>${names(m.teamB)}${gkLine(m.teamB)}</p>
-      <span class="hact">${isAdmin() ? `<button class="link" data-action="edit-match" data-id="${m.id}">${T("modify")}</button><button class="link danger" data-action="del-match" data-id="${m.id}">${T("delete")}</button>` : ""}</span>
+      <h2>${esc(frDate(m.date))}${hasScore(m) ? `<span class="score" dir="ltr">${m.scoreA} – ${m.scoreB}</span>` : `<span class="score none">${T("result_none")}</span>`}</h2>
+      <p class="${won(m, "A")}"><strong>${T("team_a")}</strong>${wonTag(m, "A")} <span class="soft">· ${fmt(m.teamA.avg)}</span><br>${names(m.teamA)}${gkLine(m.teamA)}</p>
+      <p class="${won(m, "B")}"><strong>${T("team_b")}</strong>${wonTag(m, "B")} <span class="soft">· ${fmt(m.teamB.avg)}</span><br>${names(m.teamB)}${gkLine(m.teamB)}</p>
+      <span class="hact">${isAdmin() ? `<button class="link" data-action="score-match" data-id="${m.id}">${T("result")}</button><button class="link" data-action="edit-match" data-id="${m.id}">${T("modify")}</button><button class="link danger" data-action="del-match" data-id="${m.id}">${T("delete")}</button>` : ""}</span>
     </article>`).join("")}
   </div>`;
 }
@@ -527,6 +547,7 @@ const ACTIONS = {
         </div>
         <div class="pc-name">${esc(p.name)}</div>
         <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
+    ${recLine(p.uid)}
         <div class="pc-stats">${CATS.map((c) => `<div><b>${fmt(p[c])}</b><span>${T(c)}</span></div>`).join("")}</div>
         <div class="pc-foot">${p.count ? T("count", { n: p.count }) : T("not_rated_cap")}${best ? ` · ${T("card_best")} : ${T(best)}` : ""}</div>
       </div>
@@ -626,6 +647,30 @@ const ACTIONS = {
     if (dialog.open) dialog.close();
     toast(T("player_deleted"));
   },
+  // Résultat d'un match : saisi par l'admin, il alimente le bilan de chaque joueur
+  "score-match"(el) {
+    const m = state.matches.find((x) => x.id === el.dataset.id);
+    if (!m || !isAdmin()) return;
+    const field = (k, label) => `<div class="field"><label for="sc${k}">${label}</label><input id="sc${k}" name="score${k}" type="number" inputmode="numeric" min="0" max="99" step="1" required value="${hasScore(m) ? m["score" + k] : ""}"></div>`;
+    dialog.innerHTML = `
+    <form method="dialog" data-form="score" data-id="${m.id}">
+      <div class="title"><h1 class="rate-title">${T("result_title")}</h1><p class="sub date">${esc(frDate(m.date))}</p></div>
+      <div class="two">${field("A", T("team_a"))}${field("B", T("team_b"))}</div>
+      <p class="sub">${T("result_hint")}</p>
+      ${hasScore(m) ? `<button type="button" class="link danger" data-action="score-clear" data-id="${m.id}">${T("result_clear")}</button>` : ""}
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-action="close-rate">${T("cancel")}</button>
+        <button class="btn primary" value="ok">${T("save")}</button>
+      </div>
+    </form>`;
+    showDialog();
+    return "norender";
+  },
+  async "score-clear"(el) {
+    if (!isAdmin()) return;
+    dialog.close();
+    await be.updateMatch(el.dataset.id, { scoreA: null, scoreB: null });
+  },
   "edit-match"(el) {
     const m = state.matches.find((x) => x.id === el.dataset.id);
     if (!m || !isAdmin()) return;
@@ -713,6 +758,14 @@ document.addEventListener("submit", async (ev) => {
     const uid = form.dataset.uid;
     dialog.close();
     await run(async () => { await be.requestPassword(uid, data.password); toast(T("pw_requested")); });
+    render();
+  } else if (form.dataset.form === "score") {
+    ev.preventDefault();
+    const a = parseInt(data.scoreA, 10), b = parseInt(data.scoreB, 10);
+    if (!(a >= 0 && a <= 99 && b >= 0 && b <= 99)) return;
+    const id = form.dataset.id;
+    dialog.close();
+    await run(async () => { await be.updateMatch(id, { scoreA: a, scoreB: b }); toast(T("result_saved")); });
     render();
   } else if (form.dataset.form === "match") {
     ev.preventDefault();

@@ -210,6 +210,18 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 .pc-total b{font:700 22px/1 var(--display);color:var(--lime)}
 .global small{display:block;font:500 12px/1.2 var(--body);color:var(--soft);white-space:nowrap}
 
+.pc-rec{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 0;border-block:1px solid rgba(200,245,60,.2);text-align:center}
+.pc-rec div{display:flex;flex-direction:column;gap:2px}
+.pc-rec b{font:700 22px/1 var(--display);font-variant-numeric:tabular-nums}
+.pc-rec span{font-size:11px;color:var(--soft)}
+.pc-rec .won b{color:var(--lime)}
+.pc-rec .lost b{color:var(--err)}
+.score{margin-inline-start:12px;padding:2px 10px;border-radius:8px;background:var(--lime);color:var(--bg);font:700 20px/1.3 var(--display);white-space:nowrap}
+.score.none{background:none;padding:0;color:var(--soft);font:400 13px var(--body);text-transform:none;letter-spacing:0}
+.hrow h2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0}
+.wtag{font-style:normal;font-size:12px;font-weight:600;color:var(--lime)}
+.hrow p.win strong{color:var(--lime)}
+
 /* grille de cartes */
 .cards{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .pcard.mini{max-width:none;padding:16px 18px;gap:10px;border-radius:18px 18px 18px 48px;border-width:1.5px;box-shadow:none;align-items:stretch}
@@ -337,6 +349,8 @@ dialog input{background:var(--bg) !important}
   .hhead{display:grid;font-size:14px;font-weight:600;color:var(--soft)}
   .hrow h2{font:600 16px var(--body);text-transform:none;letter-spacing:0}
   .hrow p strong,.hrow p br,.hrow p .soft{display:none}
+  .hrow p.win{color:var(--ink)}
+  .hrow p .wtag{display:block}
   dialog{margin:auto;width:440px;border-radius:16px;padding:24px}
   dialog h1{font-size:30px}
   #toast{bottom:24px}
@@ -348,7 +362,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798044788","./backend.js":"./backend.js?v=1798044788","./balance.js":"./balance.js?v=1798044788","./i18n.js":"./i18n.js?v=1798044788","./schedule.js":"./schedule.js?v=1798044788","./dua.js":"./dua.js?v=1798044788","./config.js":"./config.js?v=1798044788"}}</script>
-<script type="module" src="./app.js?v=1798044788"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798045035","./backend.js":"./backend.js?v=1798045035","./balance.js":"./balance.js?v=1798045035","./i18n.js":"./i18n.js?v=1798045035","./schedule.js":"./schedule.js?v=1798045035","./dua.js":"./dua.js?v=1798045035","./config.js":"./config.js?v=1798045035"}}</script>
+<script type="module" src="./app.js?v=1798045035"></script>
 </body>
 </html>
