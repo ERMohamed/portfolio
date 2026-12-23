@@ -203,6 +203,29 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 .pc-stats span{font-size:14px;color:var(--soft)}
 .pc-foot{font-size:12px;color:var(--soft);text-align:center}
 
+.pc-total{text-align:center;font-size:14px;color:var(--soft)}
+.pc-total b{font:700 22px/1 var(--display);color:var(--lime)}
+.global small{display:block;font:500 12px/1.2 var(--body);color:var(--soft);white-space:nowrap}
+
+/* grille de cartes */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:12px}
+.pcard.mini{max-width:none;padding:12px 12px 12px;gap:8px;border-radius:16px 16px 16px 40px;border-width:1.5px;box-shadow:none;align-items:stretch}
+.pcard.mini[hidden]{display:none}
+.pcard.mini.self{background:linear-gradient(160deg,#2B5F2A 0%,#1A3E1F 60%,#24522A 100%)}
+.pc-open{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px;border-radius:10px}
+.pc-open:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.mini .pc-score b{font-size:44px}
+.mini .pc-score span{font-size:13px}
+.mini .pc-shirt svg{width:52px;height:47px}
+.mini .pc-name{font-size:19px;padding:7px 0;min-height:54px;display:flex;align-items:center;justify-content:center}
+.mini .pc-total{font-size:12px}
+.mini .pc-total b{font-size:18px}
+.mini .pc-stats{gap:3px 8px}
+.mini .pc-stats b{font-size:17px;min-width:28px}
+.mini .pc-stats span{font-size:12px}
+.mini .nb{width:100%;height:40px;font-size:16px}
+.pc-me{height:40px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--lime)}
+
 /* fiche joueur (admin) */
 .itable{border-radius:12px;overflow:hidden;background:var(--line);display:flex;flex-direction:column;gap:1px}
 .irow{display:grid;grid-template-columns:minmax(72px,1fr) repeat(7,minmax(24px,34px)) 44px;align-items:center;gap:3px;padding:10px 10px;background:var(--bg);font-size:14px}
@@ -321,7 +344,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798042467","./backend.js":"./backend.js?v=1798042467","./balance.js":"./balance.js?v=1798042467","./i18n.js":"./i18n.js?v=1798042467","./schedule.js":"./schedule.js?v=1798042467","./dua.js":"./dua.js?v=1798042467","./config.js":"./config.js?v=1798042467"}}</script>
-<script type="module" src="./app.js?v=1798042467"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798043894","./backend.js":"./backend.js?v=1798043894","./balance.js":"./balance.js?v=1798043894","./i18n.js":"./i18n.js?v=1798043894","./schedule.js":"./schedule.js?v=1798043894","./dua.js":"./dua.js?v=1798043894","./config.js":"./config.js?v=1798043894"}}</script>
+<script type="module" src="./app.js?v=1798043894"></script>
 </body>
 </html>

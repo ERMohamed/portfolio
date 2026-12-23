@@ -23,7 +23,7 @@ const state = {
   tab: "players", authMode: "login", authError: "", busy: false,
   form: { first: "", last: "", email: "" },
   search: { players: "", picks: "" }, editMatch: null, pwRequests: [],
-  votes: [], voteDate: null, matchMode: "vote",
+  votes: [], voteDate: null, matchMode: "vote", playersMode: "cards",
   rate: null, // panneau de notation desktop : { uid, gk, def, mid, att }
   draft: null, // { date, selected:Set, teams:{a,b}|null, variant }
 };
@@ -155,6 +155,39 @@ function appView() {
   <main class="page ${state.tab}">${view}</main>`;
 }
 
+// total des points d'un joueur : somme de ses 7 moyennes
+const totalOf = (p) => (p.count ? CATS.reduce((t, c) => t + (p[c] ?? 0), 0) : null);
+const bestPos = (p) => (p.count ? [...POSITIONS].sort((a, b) => (p[b] ?? 0) - (p[a] ?? 0))[0] : null);
+
+// Contenu d'une carte de joueur (petite dans la grille, grande dans la fenêtre)
+function cardBody(p) {
+  const best = bestPos(p);
+  return `
+    <div class="pc-top">
+      <div class="pc-score"><b>${fmt(p.overall)}</b><span>${best ? T(best + "_s") : "–"}</span></div>
+      <div class="pc-shirt">${SHIRT}</div>
+    </div>
+    <div class="pc-name">${esc(p.name)}</div>
+    <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
+    <div class="pc-stats">${CATS.map((c) => `<div><b>${fmt(p[c])}</b><span>${T(c + "_s")}</span></div>`).join("")}</div>`;
+}
+
+function cardsGrid(list) {
+  return `
+  <ul class="cards" data-list="players">
+    ${list.map((p) => {
+      const self = p.uid === state.me.uid;
+      const mine = !self && myRating(p.uid);
+      return `
+      <li class="pcard mini ${self ? "self" : ""}" data-name="${esc(p.name.toLowerCase())}">
+        <button class="pc-open" data-action="card" data-uid="${p.uid}" aria-label="${T("see_card")} : ${esc(p.name)}">${cardBody(p)}</button>
+        ${self ? `<span class="pc-me">${T("me_cap")}</span>`
+               : `<button class="nb ${mine ? "ghost" : ""}" data-action="rate" data-uid="${p.uid}">${mine ? T("edit") : T("rate")}</button>`}
+      </li>`;
+    }).join("")}
+  </ul>`;
+}
+
 function playersView(st) {
   const list = [...st.values()].sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || a.name.localeCompare(b.name));
   const others = list.filter((p) => p.uid !== state.me.uid);
@@ -171,6 +204,8 @@ function playersView(st) {
   ${others.length ? "" : `<p class="sub">${T("first_player")}</p>`}
   ${searchBox("players")}
   <p class="sub" data-none="players" hidden>${T("no_result")}</p>
+  <div class="seg">${["cards", "list"].map((m) => `<button data-action="players-mode" data-mode="${m}" aria-pressed="${state.playersMode === m}">${T("view_" + m)}</button>`).join("")}</div>
+  ${state.playersMode === "cards" ? cardsGrid(list) : `
   <ul class="list players" data-list="players">
     <li class="prow phead" aria-hidden="true"><span>#</span><span>${T("col_player")}</span><span class="num">${T("col_global")}</span>${CATS.map((c) => `<span class="num cell" title="${T(c)}">${T(c + "_s")}</span>`).join("")}<span class="num cell">${T("col_count")}</span><span></span></li>
     ${list.map((p) => {
@@ -181,7 +216,7 @@ function playersView(st) {
       <li class="prow ${self ? "self" : ""} ${state.rate?.uid === p.uid ? "sel" : ""}" data-name="${esc(p.name.toLowerCase())}">
         <span class="rank">${none ? "–" : ++rank}</span>
         <span class="name"><button class="link pname" data-action="card" data-uid="${p.uid}" title="${T("see_card")}">${esc(p.name)}</button>${self ? ` <em class="me">· ${T("me")}</em>` : ""}${none ? ` <em class="d">· ${T("not_rated")}</em>` : ""}</span>
-        <span class="global num">${fmt(p.overall)}</span>
+        <span class="global num">${fmt(p.overall)}${none ? "" : `<small>${fmt(totalOf(p))} ${T("pts")}</small>`}</span>
         ${CATS.map((c) => `<span class="cell num">${fmt(p[c])}</span>`).join("")}
         <span class="cell num soft">${p.count}</span>
         <span class="act">${self
@@ -197,7 +232,7 @@ function playersView(st) {
         </span>` : ""}
       </li>`;
     }).join("")}
-  </ul>
+  </ul>`}
   </div>
   ${panel}
   </div>`;
@@ -477,7 +512,7 @@ const ACTIONS = {
   card(el) {
     const p = stats().get(el.dataset.uid);
     if (!p) return;
-    const best = p.count ? [...POSITIONS].sort((a, b) => (p[b] ?? 0) - (p[a] ?? 0))[0] : null;
+    const best = bestPos(p);
     const self = p.uid === state.me.uid;
     dialog.innerHTML = `
     <form method="dialog" class="cardbox">
@@ -487,6 +522,7 @@ const ACTIONS = {
           <div class="pc-shirt">${SHIRT}</div>
         </div>
         <div class="pc-name">${esc(p.name)}</div>
+        <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
         <div class="pc-stats">${CATS.map((c) => `<div><b>${fmt(p[c])}</b><span>${T(c)}</span></div>`).join("")}</div>
         <div class="pc-foot">${p.count ? T("count", { n: p.count }) : T("not_rated_cap")}${best ? ` · ${T("card_best")} : ${T(best)}` : ""}</div>
       </div>
@@ -550,6 +586,7 @@ const ACTIONS = {
     else if (state.rate) state.rate = { uid: state.rate.uid, ...savedNotes(state.rate.uid) };
   },
   "match-mode": (el) => { state.matchMode = el.dataset.mode; },
+  "players-mode": (el) => { state.playersMode = el.dataset.mode; },
   vote: () => be.vote(state.voteDate, state.me.uid),
   unvote: () => be.unvote(state.voteDate, state.me.uid),
   "vote-remove": (el) => isAdmin() && be.unvote(state.voteDate, el.dataset.uid),
