@@ -195,7 +195,10 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 .pc-score{display:flex;flex-direction:column;align-items:center;gap:2px}
 .pc-score b{font:700 64px/.9 var(--display);color:var(--lime);font-variant-numeric:tabular-nums}
 .pc-score span{font:700 16px/1 var(--display);letter-spacing:.08em;text-transform:uppercase}
-.pc-shirt svg{width:96px;height:86px;fill:var(--lime);stroke:rgba(0,0,0,.35);stroke-width:1;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}
+.pc-figure{width:104px;height:104px;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,rgba(200,245,60,.22),rgba(200,245,60,.06));display:flex;align-items:flex-end;justify-content:center}
+.pc-figure svg{width:92%;height:92%;fill:rgba(6,18,11,.72)}
+.card-adm{justify-content:center;width:100%}
+.card-adm .link{font-size:14px}
 .pc-name{font:700 28px/1.05 var(--display);text-transform:uppercase;letter-spacing:.5px;text-align:center;padding:10px 0;border-block:1px solid rgba(200,245,60,.35);overflow-wrap:anywhere}
 .pc-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}
 .pc-stats div{display:flex;align-items:baseline;gap:8px}
@@ -208,22 +211,22 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 .global small{display:block;font:500 12px/1.2 var(--body);color:var(--soft);white-space:nowrap}
 
 /* grille de cartes */
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:12px}
-.pcard.mini{max-width:none;padding:12px 12px 12px;gap:8px;border-radius:16px 16px 16px 40px;border-width:1.5px;box-shadow:none;align-items:stretch}
+.cards{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.pcard.mini{max-width:none;padding:16px 18px;gap:10px;border-radius:18px 18px 18px 48px;border-width:1.5px;box-shadow:none;align-items:stretch}
 .pcard.mini[hidden]{display:none}
 .pcard.mini.self{background:linear-gradient(160deg,#2B5F2A 0%,#1A3E1F 60%,#24522A 100%)}
 .pc-open{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px;border-radius:10px}
 .pc-open:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
-.mini .pc-score b{font-size:44px}
-.mini .pc-score span{font-size:13px}
-.mini .pc-shirt svg{width:52px;height:47px}
-.mini .pc-name{font-size:19px;padding:7px 0;min-height:54px;display:flex;align-items:center;justify-content:center}
-.mini .pc-total{font-size:12px}
-.mini .pc-total b{font-size:18px}
-.mini .pc-stats{gap:3px 8px}
-.mini .pc-stats b{font-size:17px;min-width:28px}
-.mini .pc-stats span{font-size:12px}
-.mini .nb{width:100%;height:40px;font-size:16px}
+.mini .pc-score b{font-size:56px}
+.mini .pc-score span{font-size:15px}
+.mini .pc-figure{width:92px;height:92px;border-radius:16px}
+.mini .pc-name{font-size:26px;padding:9px 0}
+.mini .pc-total{font-size:14px}
+.mini .pc-total b{font-size:22px}
+.mini .pc-stats{gap:6px 16px;grid-template-columns:repeat(2,1fr)}
+.mini .pc-stats b{font-size:22px;min-width:36px}
+.mini .pc-stats span{font-size:14px}
+.mini .nb{width:100%;height:46px;font-size:18px}
 .pc-me{height:40px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--lime)}
 
 /* fiche joueur (admin) */
@@ -306,6 +309,7 @@ dialog input{background:var(--bg) !important}
   dialog:has(form[data-form=match]){width:720px}
   dialog:has(form.info){width:680px}
   dialog:has(form.cardbox){width:400px}
+  .cards{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
   .players-layout{display:flex;flex-wrap:wrap;align-items:flex-start;gap:32px}
   .players-main{flex:999 1 640px;gap:20px}
   .rate-panel{display:block;flex:1 1 320px;min-width:0;padding:24px;border-radius:16px;background:var(--card);position:sticky;top:24px}
@@ -344,7 +348,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798043894","./backend.js":"./backend.js?v=1798043894","./balance.js":"./balance.js?v=1798043894","./i18n.js":"./i18n.js?v=1798043894","./schedule.js":"./schedule.js?v=1798043894","./dua.js":"./dua.js?v=1798043894","./config.js":"./config.js?v=1798043894"}}</script>
-<script type="module" src="./app.js?v=1798043894"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798044788","./backend.js":"./backend.js?v=1798044788","./balance.js":"./balance.js?v=1798044788","./i18n.js":"./i18n.js?v=1798044788","./schedule.js":"./schedule.js?v=1798044788","./dua.js":"./dua.js?v=1798044788","./config.js":"./config.js?v=1798044788"}}</script>
+<script type="module" src="./app.js?v=1798044788"></script>
 </body>
 </html>

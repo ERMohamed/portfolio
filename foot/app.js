@@ -165,7 +165,7 @@ function cardBody(p) {
   return `
     <div class="pc-top">
       <div class="pc-score"><b>${fmt(p.overall)}</b><span>${best ? T(best + "_s") : "–"}</span></div>
-      <div class="pc-shirt">${SHIRT}</div>
+      <div class="pc-figure">${FIGURE}</div>
     </div>
     <div class="pc-name">${esc(p.name)}</div>
     <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
@@ -246,6 +246,8 @@ const teamNums = (players) => `<div class="avg"><span>${T("total")} <strong>${de
 const gkNames = (team) => (team.gkOrder || []).map((uid) => team.players.find((p) => p.uid === uid)).filter(Boolean).map(nameOf);
 
 // Terrain avec les joueurs placés par poste (attaque en haut, gardien en bas)
+// silhouette anonyme pour les cartes de joueurs
+const FIGURE = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="21" r="12.5"/><path d="M6 64c0-15 11-26 26-26s26 11 26 26z"/></svg>`;
 const SHIRT = `<svg viewBox="0 0 40 36" aria-hidden="true"><path d="M13 2 L3 8 L7 16 L11 14 V34 H29 V14 L33 16 L37 8 L27 2 C25 6 15 6 13 2 Z"/></svg>`;
 const ROW_Y = { att: 14, mid: 37, def: 60, gk: 84 };
 function pitch(team, side) {
@@ -402,6 +404,8 @@ function buildTeams() {
   state.draft.teams = makeTeams([...state.draft.selected], stats(), state.draft.variant);
 }
 
+// ouvre la fenêtre, ou la laisse ouverte si on vient d'y changer de contenu (carte → détails, par exemple)
+const showDialog = () => { if (!dialog.open) dialog.showModal(); };
 const desktop = () => matchMedia("(min-width: 900px)").matches;
 
 function rateForm(uid, values, tag) {
@@ -447,7 +451,7 @@ function openRate(uid) {
   if (desktop()) { state.rate = { uid, ...savedNotes(uid) }; return; }
   dialog.innerHTML = rateForm(uid, savedNotes(uid), "h1");
   updateTotal();
-  dialog.showModal();
+  showDialog();
   return "norender";
 }
 
@@ -504,7 +508,7 @@ const ACTIONS = {
         <button class="btn primary" value="ok">${T("save")}</button>
       </div>
     </form>`;
-    dialog.showModal();
+    showDialog();
     return "norender";
   },
   lang: () => toggleLang(),
@@ -519,19 +523,25 @@ const ACTIONS = {
       <div class="pcard">
         <div class="pc-top">
           <div class="pc-score"><b>${fmt(p.overall)}</b><span>${best ? T(best + "_s") : "–"}</span></div>
-          <div class="pc-shirt">${SHIRT}</div>
+          <div class="pc-figure">${FIGURE}</div>
         </div>
         <div class="pc-name">${esc(p.name)}</div>
         <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
         <div class="pc-stats">${CATS.map((c) => `<div><b>${fmt(p[c])}</b><span>${T(c)}</span></div>`).join("")}</div>
         <div class="pc-foot">${p.count ? T("count", { n: p.count }) : T("not_rated_cap")}${best ? ` · ${T("card_best")} : ${T(best)}` : ""}</div>
       </div>
+      ${isAdmin() ? `<div class="adm card-adm">
+        <button type="button" class="link" data-action="adm-info" data-uid="${p.uid}">${T("adm_info")}</button>
+        <button type="button" class="link" data-action="adm-edit" data-uid="${p.uid}">${T("adm_edit")}</button>
+        ${self ? "" : `<button type="button" class="link" data-action="reset-user" data-uid="${p.uid}">${T("reset_user")}</button>
+        <button type="button" class="link danger" data-action="adm-delete" data-uid="${p.uid}">${T("adm_delete")}</button>`}
+      </div>` : ""}
       <div class="sheet-actions">
         <button type="button" class="btn ghost ${self ? "wide" : ""}" data-action="close-rate">${T("close")}</button>
         ${self ? "" : `<button type="button" class="btn primary" data-action="card-rate" data-uid="${p.uid}">${myRating(p.uid) ? T("edit") : T("rate")}</button>`}
       </div>
     </form>`;
-    dialog.showModal();
+    showDialog();
     return "norender";
   },
   "card-rate"(el) { dialog.close(); return openRate(el.dataset.uid); },
@@ -557,7 +567,7 @@ const ACTIONS = {
       </div>` : `<p class="sub">${T("info_none")}</p>`}
       <div class="sheet-actions"><button type="button" class="btn ghost wide" data-action="close-rate">${T("close")}</button></div>
     </form>`;
-    dialog.showModal();
+    showDialog();
     return "norender";
   },
   "edit-name": () => ACTIONS["adm-edit"]({ dataset: { uid: state.me.uid } }),
@@ -575,7 +585,7 @@ const ACTIONS = {
         <button class="btn primary" value="ok">${T("save")}</button>
       </div>
     </form>`;
-    dialog.showModal();
+    showDialog();
     return "norender";
   },
   logout: () => be.logout(),
@@ -613,6 +623,7 @@ const ACTIONS = {
     if (!el.dataset.sure) { el.dataset.sure = "1"; el.textContent = T("delete_confirm"); return "norender"; }
     const ids = state.ratings.filter((r) => r.rater === uid || r.target === uid).map((r) => r.id);
     await be.deletePlayer(uid, ids);
+    if (dialog.open) dialog.close();
     toast(T("player_deleted"));
   },
   "edit-match"(el) {
@@ -620,7 +631,7 @@ const ACTIONS = {
     if (!m || !isAdmin()) return;
     state.editMatch = { id: m.id, date: m.date, a: m.teamA.players.map((p) => ({ ...p })), b: m.teamB.players.map((p) => ({ ...p })), pa: null, pb: null, ga: m.teamA.gkOrder, gb: m.teamB.gkOrder };
     drawMatchEdit();
-    dialog.showModal();
+    showDialog();
     return "norender";
   },
   "swap-pick"(el) {
