@@ -15,6 +15,8 @@ service cloud.firestore {
     }
 
     function note(v) { return v is int && v >= 1 && v <= 10; }
+    // tir, passe, vitesse : absents des anciennes notes, validés quand ils sont là
+    function optNote(k) { return !(k in request.resource.data) || note(request.resource.data[k]); }
 
     // Profils des joueurs : chacun crée et modifie uniquement le sien
     match /users/{uid} {
@@ -46,7 +48,8 @@ service cloud.firestore {
         && note(request.resource.data.gk)
         && note(request.resource.data.def)
         && note(request.resource.data.mid)
-        && note(request.resource.data.att);
+        && note(request.resource.data.att)
+        && optNote('sho') && optNote('pas') && optNote('spd');
     }
 
     // Comptes retirés : seul l'admin peut en ajouter ou en enlever

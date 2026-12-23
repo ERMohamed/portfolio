@@ -3,7 +3,10 @@
 // On teste tous les partages possibles (126 pour 10 joueurs) et on garde celui où l'écart est le plus petit :
 // d'abord l'écart de niveau global, puis l'écart poste par poste (gardien, défense, milieu, attaque).
 
-export const CATS = ["gk", "def", "mid", "att"];
+// Ce que les joueurs notent : 4 postes puis 3 qualités
+export const POSITIONS = ["gk", "def", "mid", "att"];
+export const SKILLS = ["sho", "pas", "spd"];
+export const CATS = [...POSITIONS, ...SKILLS];
 
 function cost(a, b) {
   // moyennes par poste (et non sommes) : reste juste quand une équipe a un joueur de plus
@@ -47,21 +50,24 @@ export const DEFAULT_NOTE = 5; // niveau supposé d'un joueur que personne n'a e
 
 // Moyennes par poste et note globale de chaque joueur, à partir de toutes les notes reçues
 export function computeStats(users, ratings) {
-  const map = new Map(users.map((u) => [u.id, { uid: u.id, name: u.name, count: 0, gk: 0, def: 0, mid: 0, att: 0 }]));
+  const map = new Map(users.map((u) => [u.id, { uid: u.id, name: u.name, count: 0, n: {}, ...Object.fromEntries(CATS.map((c) => [c, 0])) }]));
   for (const r of ratings) {
     const s = map.get(r.target);
     if (!s || r.rater === r.target) continue;
     s.count++;
-    for (const c of CATS) s[c] += r[c];
+    // une ancienne note peut ne pas avoir tir / passe / vitesse : on ne compte que ce qui a été noté
+    for (const c of CATS) if (typeof r[c] === "number") { s[c] += r[c]; s.n[c] = (s.n[c] || 0) + 1; }
   }
   for (const s of map.values()) {
     if (s.count) {
-      for (const c of CATS) s[c] /= s.count;
-      s.overall = CATS.reduce((t, c) => t + s[c], 0) / CATS.length;
+      for (const c of CATS) s[c] = s.n[c] ? s[c] / s.n[c] : null;
+      const rated = CATS.filter((c) => s[c] != null);
+      s.overall = rated.reduce((t, c) => t + s[c], 0) / rated.length;
     } else {
       for (const c of CATS) s[c] = null;
       s.overall = null;
     }
+    delete s.n;
   }
   return map;
 }

@@ -180,9 +180,33 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 .teams.changed .team li{animation:team-in .35s ease-out both;animation-delay:calc(var(--i) * 60ms)}
 @media (prefers-reduced-motion:reduce){.teams.changed .team,.teams.changed .team li{animation:none}}
 
+/* carte du joueur */
+.pname{color:var(--ink);font:inherit;padding:0;text-align:start}
+.pname:hover{color:var(--lime)}
+.grp{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:6px 0 4px}
+.grp:first-child{margin-top:0}
+.cardbox{align-items:center}
+.cardbox .sheet-actions{width:100%}
+.pcard{width:100%;max-width:300px;padding:22px 22px 18px;color:var(--ink);
+  background:linear-gradient(160deg,#1E4A2C 0%,#0F2A1B 55%,#173B24 100%);
+  border:2px solid var(--lime);border-radius:22px 22px 22px 60px;box-shadow:0 12px 30px rgba(0,0,0,.45);
+  display:flex;flex-direction:column;gap:14px}
+.pc-top{display:flex;justify-content:space-between;align-items:flex-start}
+.pc-score{display:flex;flex-direction:column;align-items:center;gap:2px}
+.pc-score b{font:700 64px/.9 var(--display);color:var(--lime);font-variant-numeric:tabular-nums}
+.pc-score span{font:700 16px/1 var(--display);letter-spacing:.08em;text-transform:uppercase}
+.pc-shirt svg{width:96px;height:86px;fill:var(--lime);stroke:rgba(0,0,0,.35);stroke-width:1;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}
+.pc-name{font:700 28px/1.05 var(--display);text-transform:uppercase;letter-spacing:.5px;text-align:center;padding:10px 0;border-block:1px solid rgba(200,245,60,.35);overflow-wrap:anywhere}
+.pc-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}
+.pc-stats div{display:flex;align-items:baseline;gap:8px}
+.pc-stats b{font:700 24px/1 var(--display);min-width:38px;font-variant-numeric:tabular-nums}
+.pc-stats span{font-size:14px;color:var(--soft)}
+.pc-foot{font-size:12px;color:var(--soft);text-align:center}
+
 /* fiche joueur (admin) */
 .itable{border-radius:12px;overflow:hidden;background:var(--line);display:flex;flex-direction:column;gap:1px}
-.irow{display:grid;grid-template-columns:minmax(0,1fr) repeat(5,42px);align-items:center;gap:4px;padding:10px 12px;background:var(--bg);font-size:15px}
+.irow{display:grid;grid-template-columns:minmax(72px,1fr) repeat(7,minmax(24px,34px)) 44px;align-items:center;gap:3px;padding:10px 10px;background:var(--bg);font-size:14px}
+.ihead{font-size:11px !important}
 .irow span:first-child{overflow-wrap:anywhere}
 .irow .b{font-weight:600}
 .ihead{font-size:12px;font-weight:600;color:var(--soft)}
@@ -208,7 +232,7 @@ dialog input{background:var(--bg) !important}
 .slider>div{display:flex;align-items:baseline;justify-content:space-between}
 .slider label{font-size:17px;font-weight:600}
 .slider output{font:700 26px/1 var(--display)}
-.rg{-webkit-appearance:none;appearance:none;display:block;width:100%;height:8px;border-radius:999px;margin:16px 0;cursor:pointer;background:var(--line)}
+.rg{-webkit-appearance:none;appearance:none;display:block;width:100%;height:8px;border-radius:999px;margin:11px 0 13px;cursor:pointer;background:var(--line)}
 .rg::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:var(--lime);border:0}
 .rg::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:var(--lime);border:0}
 .total{display:flex;align-items:baseline;justify-content:space-between;padding-top:16px;border-top:1px solid var(--line);font-size:17px;font-weight:600}
@@ -257,14 +281,15 @@ dialog input{background:var(--bg) !important}
   .moi.m{display:none}
   .adm{grid-column:2 / -1}
   dialog:has(form[data-form=match]){width:720px}
-  dialog:has(form.info){width:560px}
+  dialog:has(form.info){width:680px}
+  dialog:has(form.cardbox){width:400px}
   .players-layout{display:flex;flex-wrap:wrap;align-items:flex-start;gap:32px}
   .players-main{flex:999 1 640px;gap:20px}
   .rate-panel{display:block;flex:1 1 320px;min-width:0;padding:24px;border-radius:16px;background:var(--card);position:sticky;top:24px}
   .rate-title{font-size:30px}
   .prow.sel{box-shadow:inset 3px 0 0 var(--lime)}
   [dir=rtl] .prow.sel{box-shadow:inset -3px 0 0 var(--lime)}
-  .prow{grid-template-columns:6% 24% 11% repeat(4,10%) 7% 12%}
+  .prow{grid-template-columns:4% 20% 8% repeat(7,7%) 6% 13%}
   .match-layout{flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:48px}
   .select{flex:1 1 380px;min-width:0}
   .has-teams .select{display:flex}
@@ -296,7 +321,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798035122","./backend.js":"./backend.js?v=1798035122","./balance.js":"./balance.js?v=1798035122","./i18n.js":"./i18n.js?v=1798035122","./schedule.js":"./schedule.js?v=1798035122","./dua.js":"./dua.js?v=1798035122","./config.js":"./config.js?v=1798035122"}}</script>
-<script type="module" src="./app.js?v=1798035122"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798042467","./backend.js":"./backend.js?v=1798042467","./balance.js":"./balance.js?v=1798042467","./i18n.js":"./i18n.js?v=1798042467","./schedule.js":"./schedule.js?v=1798042467","./dua.js":"./dua.js?v=1798042467","./config.js":"./config.js?v=1798042467"}}</script>
+<script type="module" src="./app.js?v=1798042467"></script>
 </body>
 </html>

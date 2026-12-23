@@ -1,6 +1,6 @@
 import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
-import { CATS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup } from "./balance.js";
+import { CATS, POSITIONS, SKILLS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup } from "./balance.js";
 import { wallNow, nextSlot, MAX_PLAYERS } from "./schedule.js";
 import { loadDua } from "./dua.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
@@ -9,7 +9,8 @@ const errorText = (e) => (has(e?.code) ? T(e.code) : e?.message || T("err_generi
 
 const root = document.querySelector("#app");
 const dialog = document.querySelector("#rate");
-dialog.addEventListener("close", () => { dialog.innerHTML = ""; });
+// vidé à la fermeture, sauf si une autre fenêtre vient d'être ouverte juste après
+dialog.addEventListener("close", () => { if (!dialog.open) dialog.innerHTML = ""; });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (n) => (n == null ? "–" : n.toFixed(1).replace(".", ","));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -171,7 +172,7 @@ function playersView(st) {
   ${searchBox("players")}
   <p class="sub" data-none="players" hidden>${T("no_result")}</p>
   <ul class="list players" data-list="players">
-    <li class="prow phead" aria-hidden="true"><span>#</span><span>${T("col_player")}</span><span class="num">${T("col_global")}</span>${CATS.map((c) => `<span class="num cell">${T(c)}</span>`).join("")}<span class="num cell">${T("col_count")}</span><span></span></li>
+    <li class="prow phead" aria-hidden="true"><span>#</span><span>${T("col_player")}</span><span class="num">${T("col_global")}</span>${CATS.map((c) => `<span class="num cell" title="${T(c)}">${T(c + "_s")}</span>`).join("")}<span class="num cell">${T("col_count")}</span><span></span></li>
     ${list.map((p) => {
       const self = p.uid === state.me.uid;
       const mine = !self && myRating(p.uid);
@@ -179,7 +180,7 @@ function playersView(st) {
       return `
       <li class="prow ${self ? "self" : ""} ${state.rate?.uid === p.uid ? "sel" : ""}" data-name="${esc(p.name.toLowerCase())}">
         <span class="rank">${none ? "–" : ++rank}</span>
-        <span class="name">${esc(p.name)}${self ? ` <em class="me">· ${T("me")}</em>` : ""}${none ? ` <em class="d">· ${T("not_rated")}</em>` : ""}</span>
+        <span class="name"><button class="link pname" data-action="card" data-uid="${p.uid}" title="${T("see_card")}">${esc(p.name)}</button>${self ? ` <em class="me">· ${T("me")}</em>` : ""}${none ? ` <em class="d">· ${T("not_rated")}</em>` : ""}</span>
         <span class="global num">${fmt(p.overall)}</span>
         ${CATS.map((c) => `<span class="cell num">${fmt(p[c])}</span>`).join("")}
         <span class="cell num soft">${p.count}</span>
@@ -374,11 +375,13 @@ function rateForm(uid, values, tag) {
   <form method="dialog" data-form="rate" data-uid="${uid}">
     <div class="title"><${tag} class="rate-title">${T("rate_title", { name: esc(user.name) })}</${tag}><p class="sub">${T("rate_sub")}</p></div>
     <div class="sliders">
-    ${CATS.map((c) => `
+    ${[["grp_pos", POSITIONS], ["grp_skill", SKILLS]].map(([title, cats]) => `
+      <p class="grp">${T(title)}</p>
+      ${cats.map((c) => `
       <div class="slider">
         <div><label for="note-${tag}-${c}">${T(c)}</label><output>${values[c]}</output></div>
         <input id="note-${tag}-${c}" class="rg" type="range" name="${c}" min="1" max="10" step="1" value="${values[c]}">
-      </div>`).join("")}
+      </div>`).join("")}`).join("")}
     </div>
     <div class="total" aria-live="polite"><div>${T("global")}</div><div class="big" dir="ltr"><b data-total></b><span> /10</span></div></div>
     <div class="sheet-actions">
@@ -470,6 +473,32 @@ const ACTIONS = {
     return "norender";
   },
   lang: () => toggleLang(),
+  // Carte du joueur : note globale, meilleur poste et les 7 notes
+  card(el) {
+    const p = stats().get(el.dataset.uid);
+    if (!p) return;
+    const best = p.count ? [...POSITIONS].sort((a, b) => (p[b] ?? 0) - (p[a] ?? 0))[0] : null;
+    const self = p.uid === state.me.uid;
+    dialog.innerHTML = `
+    <form method="dialog" class="cardbox">
+      <div class="pcard">
+        <div class="pc-top">
+          <div class="pc-score"><b>${fmt(p.overall)}</b><span>${best ? T(best + "_s") : "–"}</span></div>
+          <div class="pc-shirt">${SHIRT}</div>
+        </div>
+        <div class="pc-name">${esc(p.name)}</div>
+        <div class="pc-stats">${CATS.map((c) => `<div><b>${fmt(p[c])}</b><span>${T(c)}</span></div>`).join("")}</div>
+        <div class="pc-foot">${p.count ? T("count", { n: p.count }) : T("not_rated_cap")}${best ? ` · ${T("card_best")} : ${T(best)}` : ""}</div>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost ${self ? "wide" : ""}" data-action="close-rate">${T("close")}</button>
+        ${self ? "" : `<button type="button" class="btn primary" data-action="card-rate" data-uid="${p.uid}">${myRating(p.uid) ? T("edit") : T("rate")}</button>`}
+      </div>
+    </form>`;
+    dialog.showModal();
+    return "norender";
+  },
+  "card-rate"(el) { dialog.close(); return openRate(el.dataset.uid); },
   // Fiche d'un joueur pour l'admin : identité, email et détail des notes que les autres lui ont données
   "adm-info"(el) {
     const uid = el.dataset.uid;
@@ -477,18 +506,18 @@ const ACTIONS = {
     if (!p || !isAdmin()) return;
     const email = state.emails.find((e) => e.id === uid)?.email;
     const got = state.ratings.filter((r) => r.target === uid && r.rater !== uid)
-      .map((r) => ({ ...r, from: state.users.find((u) => u.id === r.rater)?.name || "?", overall: CATS.reduce((t, c) => t + r[c], 0) / CATS.length }))
+      .map((r) => ({ ...r, from: state.users.find((u) => u.id === r.rater)?.name || "?", overall: (() => { const v = CATS.map((c) => r[c]).filter((x) => typeof x === "number"); return v.reduce((t, x) => t + x, 0) / v.length; })() }))
       .sort((a, b) => a.from.localeCompare(b.from));
-    const line = (label, v, cls = "") => `<div class="irow ${cls}"><span>${label}</span>${CATS.map((c) => `<span class="num">${v[c]}</span>`).join("")}<span class="num b">${v.overall}</span></div>`;
+    const line = (label, v, cls = "") => `<div class="irow ${cls}"><span>${label}</span>${CATS.map((c) => `<span class="num">${v[c] ?? "–"}</span>`).join("")}<span class="num b">${v.overall}</span></div>`;
     dialog.innerHTML = `
     <form method="dialog" class="info">
       <h1 class="rate-title">${esc(p.name)}</h1>
       <p class="sub">${T("info_email")} : <span dir="ltr" class="${email ? "ink" : ""}">${email ? esc(email) : T("info_email_unknown")}</span></p>
       <h2 class="h3">${T("info_received")} <span class="soft">(${got.length})</span></h2>
       ${got.length ? `<div class="itable">
-        ${line(T("info_from"), { gk: T("gk_s"), def: T("def_s"), mid: T("mid_s"), att: T("att_s"), overall: T("col_global") }, "ihead")}
+        ${line(T("info_from"), { ...Object.fromEntries(CATS.map((c) => [c, T(c + "_s")])), overall: T("col_global") }, "ihead")}
         ${got.map((r) => line(esc(r.from), { ...r, overall: fmt(r.overall) })).join("")}
-        ${line(T("info_avg"), { gk: fmt(p.gk), def: fmt(p.def), mid: fmt(p.mid), att: fmt(p.att), overall: fmt(p.overall) }, "ifoot")}
+        ${line(T("info_avg"), { ...Object.fromEntries(CATS.map((c) => [c, fmt(p[c])])), overall: fmt(p.overall) }, "ifoot")}
       </div>` : `<p class="sub">${T("info_none")}</p>`}
       <div class="sheet-actions"><button type="button" class="btn ghost wide" data-action="close-rate">${T("close")}</button></div>
     </form>`;

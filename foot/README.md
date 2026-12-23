@@ -8,7 +8,7 @@ Les comptes et les données sont dans Firebase (offre gratuite).
 - Interface en français et en arabe (bouton de langue en haut, affichage de droite à gauche en arabe).
 
 - Chaque joueur s'inscrit puis se connecte.
-- Il note chaque autre joueur de 1 à 10 sur 4 postes : gardien, défense, milieu, attaque. Il ne peut pas se noter lui-même.
+- Il note chaque autre joueur de 1 à 10 sur 4 postes (gardien, défense, milieu, attaque) et 3 qualités (tir, passe, vitesse). Il ne peut pas se noter lui-même.
 - La note d'un joueur = moyenne des notes reçues par poste, puis moyenne des 4 postes.
 - L'admin crée un match, coche 10 joueurs, et l'application propose les 2 équipes de 5 les plus proches en niveau (les 126 partages possibles sont comparés). Un joueur encore jamais noté compte pour 5/10.
 
