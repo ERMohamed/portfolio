@@ -189,6 +189,7 @@ function playersView(st) {
         <span class="detail">${none ? T("not_rated_cap") : `${CATS.map((c) => `${T(c + "_s")} ${fmt(p[c])}`).join(" · ")} · ${T("count", { n: p.count })}`}${self ? ` · ${T("cant_self_low")}` : ""}</span>
         ${isAdmin() && pwReq(p.uid) ? `<span class="detail pw ${pwReq(p.uid).error ? "bad" : ""}">${T(pwReq(p.uid).error ? "pw_failed" : "pw_pending")}</span>` : ""}
         ${isAdmin() ? `<span class="adm">
+          <button class="link" data-action="adm-info" data-uid="${p.uid}">${T("adm_info")}</button>
           <button class="link" data-action="adm-edit" data-uid="${p.uid}">${T("adm_edit")}</button>
           ${self ? "" : `<button class="link" data-action="reset-user" data-uid="${p.uid}">${T("reset_user")}</button>
           <button class="link danger" data-action="adm-delete" data-uid="${p.uid}">${T("adm_delete")}</button>`}
@@ -450,6 +451,31 @@ const ACTIONS = {
     return "norender";
   },
   lang: () => toggleLang(),
+  // Fiche d'un joueur pour l'admin : identité, email et détail des notes que les autres lui ont données
+  "adm-info"(el) {
+    const uid = el.dataset.uid;
+    const p = stats().get(uid);
+    if (!p || !isAdmin()) return;
+    const email = state.emails.find((e) => e.id === uid)?.email;
+    const got = state.ratings.filter((r) => r.target === uid && r.rater !== uid)
+      .map((r) => ({ ...r, from: state.users.find((u) => u.id === r.rater)?.name || "?", overall: CATS.reduce((t, c) => t + r[c], 0) / CATS.length }))
+      .sort((a, b) => a.from.localeCompare(b.from));
+    const line = (label, v, cls = "") => `<div class="irow ${cls}"><span>${label}</span>${CATS.map((c) => `<span class="num">${v[c]}</span>`).join("")}<span class="num b">${v.overall}</span></div>`;
+    dialog.innerHTML = `
+    <form method="dialog" class="info">
+      <h1 class="rate-title">${esc(p.name)}</h1>
+      <p class="sub">${T("info_email")} : <span dir="ltr" class="${email ? "ink" : ""}">${email ? esc(email) : T("info_email_unknown")}</span></p>
+      <h2 class="h3">${T("info_received")} <span class="soft">(${got.length})</span></h2>
+      ${got.length ? `<div class="itable">
+        ${line(T("info_from"), { gk: T("gk_s"), def: T("def_s"), mid: T("mid_s"), att: T("att_s"), overall: T("col_global") }, "ihead")}
+        ${got.map((r) => line(esc(r.from), { ...r, overall: fmt(r.overall) })).join("")}
+        ${line(T("info_avg"), { gk: fmt(p.gk), def: fmt(p.def), mid: fmt(p.mid), att: fmt(p.att), overall: fmt(p.overall) }, "ifoot")}
+      </div>` : `<p class="sub">${T("info_none")}</p>`}
+      <div class="sheet-actions"><button type="button" class="btn ghost wide" data-action="close-rate">${T("close")}</button></div>
+    </form>`;
+    dialog.showModal();
+    return "norender";
+  },
   "edit-name": () => ACTIONS["adm-edit"]({ dataset: { uid: state.me.uid } }),
   "adm-edit"(el) {
     const uid = el.dataset.uid;
