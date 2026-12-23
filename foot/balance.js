@@ -91,3 +91,21 @@ export function addKeeperOrder(teams) {
   for (const t of [teams.teamA, teams.teamB]) t.gkOrder = shuffle(t.players.map((p) => p.uid));
   return teams;
 }
+
+// Placement des joueurs d'une équipe sur le terrain, d'après leurs meilleures notes par poste.
+// Le gardien est le premier de l'ordre des gardiens s'il existe, sinon le meilleur en « gardien ».
+// À 5 : 1 gardien, 2 défenseurs, 1 milieu, 1 attaquant.
+export function lineup(team) {
+  let rest = [...team.players];
+  const take = (cat, n) => {
+    const picked = [...rest].sort((a, b) => b[cat] - a[cat]).slice(0, n);
+    rest = rest.filter((p) => !picked.includes(p));
+    return picked;
+  };
+  const first = team.gkOrder && rest.find((p) => p.uid === team.gkOrder[0]);
+  const gk = first ? (rest = rest.filter((p) => p !== first), [first]) : take("gk", 1);
+  const k = rest.length;
+  const att = take("att", k >= 1 ? 1 : 0);
+  const def = take("def", k >= 4 ? 2 : k >= 2 ? 1 : 0);
+  return { att, mid: rest, def, gk };
+}

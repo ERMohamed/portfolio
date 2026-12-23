@@ -1,6 +1,6 @@
 import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
-import { CATS, teamAvg, computeStats, makeTeams, addKeeperOrder } from "./balance.js";
+import { CATS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup } from "./balance.js";
 import { wallNow, nextSlot, MAX_PLAYERS } from "./schedule.js";
 import { loadDua } from "./dua.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
@@ -209,12 +209,31 @@ const teamNums = (players) => `<div class="avg"><span>${T("total")} <strong>${de
 // noms des joueurs dans l'ordre de passage au but
 const gkNames = (team) => (team.gkOrder || []).map((uid) => team.players.find((p) => p.uid === uid)).filter(Boolean).map(nameOf);
 
-function teamCard(title, team) {
+// Terrain avec les joueurs placés par poste (attaque en haut, gardien en bas)
+const SHIRT = `<svg viewBox="0 0 40 36" aria-hidden="true"><path d="M13 2 L3 8 L7 16 L11 14 V34 H29 V14 L33 16 L37 8 L27 2 C25 6 15 6 13 2 Z"/></svg>`;
+const ROW_Y = { att: 14, mid: 37, def: 60, gk: 84 };
+function pitch(team, side) {
+  const rows = lineup(team);
+  return `
+  <div class="pitch ${side}" role="img" aria-label="${T("lineup")}">
+    <svg class="lines" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="2" y="2" width="96" height="116"/><path d="M36 2 A14 12 0 0 0 64 2"/>
+      <rect x="24" y="96" width="52" height="22"/><rect x="38" y="109" width="24" height="9"/><path d="M40 96 A10 8 0 0 1 60 96"/>
+    </svg>
+    ${Object.entries(rows).map(([role, list]) => list.map((p, i) => `
+    <div class="pl ${role}" style="top:${ROW_Y[role]}%;left:${((i + 1) / (list.length + 1)) * 100}%">
+      ${SHIRT}<span class="pl-name">${esc(nameOf(p))}</span><span class="pl-role">${T(role + "_s")}</span>
+    </div>`).join("")).join("")}
+  </div>`;
+}
+
+function teamCard(title, team, side = "a") {
   const keeper = [...team.players].sort((a, b) => b.gk - a.gk)[0];
   return `
   <section class="team">
     <div class="team-head"><h2>${title}</h2>${teamNums(team.players)}</div>
     <ul>${team.players.map((p, i) => `<li style="--i:${i}"><span>${esc(nameOf(p))}</span><span class="soft">${fmt(p.overall)}</span></li>`).join("")}</ul>
+    ${pitch(team, side)}
     ${team.gkOrder
       ? `<div class="keeper"><strong>${T("gk_order")}</strong><ol class="gko">${gkNames(team).map((n, i) => `<li><span class="rank">${i + 1}</span>${esc(n)}</li>`).join("")}</ol></div>`
       : `<div class="keeper">${T("keeper")} <strong>${esc(nameOf(keeper))}</strong></div>`}
@@ -283,7 +302,7 @@ function voteView(st) {
     </section>
     <section class="proposal">
       <div class="title"><h2 class="h3">${T("teams_live")}</h2><p class="sub">${full ? T("teams_live_sub") : teams ? T("teams_temp", { n: MAX_PLAYERS - ins.length }) : T("teams_wait")}</p></div>
-      ${shown ? `<div class="teams ${anim}">${teamCard(T("team_a"), shown.teamA)}${teamCard(T("team_b"), shown.teamB)}</div>` : ""}
+      ${shown ? `<div class="teams ${anim}">${teamCard(T("team_a"), shown.teamA)}${teamCard(T("team_b"), shown.teamB, "b")}</div>` : ""}
       ${full && saved ? `<p class="sub">${T("saved_history")}</p>` : ""}
       ${full && isAdmin() ? `<div class="cta row"><button class="btn ${saved ? "ghost" : "primary"}" data-action="vote-save" data-date="${slot.date}">${T("save_history")}</button></div>` : ""}
     </section>
@@ -323,7 +342,7 @@ function manualView(st) {
     ${d.teams ? `
     <section class="proposal">
       <div class="title"><h1>${T("proposed")}</h1><p class="sub date">${esc(frDate(d.date))}</p></div>
-      <div class="teams">${teamCard(T("team_a"), d.teams.teamA)}${teamCard(T("team_b"), d.teams.teamB)}</div>
+      <div class="teams">${teamCard(T("team_a"), d.teams.teamA)}${teamCard(T("team_b"), d.teams.teamB, "b")}</div>
       <div class="cta row">
         <button class="btn primary" data-action="save-match" ${state.busy ? "disabled" : ""}>${T("save_match")}</button>
         <button class="btn ghost" data-action="reshuffle">${T("reshuffle")}</button>
