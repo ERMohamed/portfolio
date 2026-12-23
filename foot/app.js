@@ -793,6 +793,28 @@ document.addEventListener("submit", async (ev) => {
   }
 });
 
+/* ---------- mise à jour automatique ---------- */
+
+// Le numéro de version est dans l'adresse de ce fichier (?v=...). version.json donne le dernier publié :
+// s'il est plus récent, on recharge la page pour que tout le monde ait la même version.
+const MY_VERSION = new URL(import.meta.url).searchParams.get("v");
+async function checkVersion() {
+  if (!MY_VERSION || document.hidden) return;
+  try {
+    const { v } = await (await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" })).json();
+    if (!v || String(v) === MY_VERSION) return;
+    // pas pendant une saisie ou une fenêtre ouverte : on réessaie au prochain passage
+    if (dialog.open || document.activeElement?.matches?.("input")) return;
+    let tried = null;
+    try { tried = sessionStorage.getItem("t3azila-reload"); sessionStorage.setItem("t3azila-reload", String(v)); } catch {}
+    if (tried === String(v)) return; // déjà rechargé pour cette version : on n'insiste pas
+    location.replace(`${location.pathname}?v=${v}`);
+  } catch {}
+}
+checkVersion();
+setInterval(checkVersion, 2 * 60 * 1000);
+document.addEventListener("visibilitychange", checkVersion);
+
 /* ---------- démarrage ---------- */
 
 // Écoute les votes du prochain match ; à l'heure du match, passe tout seul au suivant
