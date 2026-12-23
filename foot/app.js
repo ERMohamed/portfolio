@@ -201,6 +201,10 @@ function playersView(st) {
   </div>`;
 }
 
+// total des points (somme des notes globales) et moyenne d'une équipe
+const dec = (n, d) => n.toFixed(d).replace(".", ",");
+const teamNums = (players) => `<div class="avg"><span>${T("total")} <strong>${dec(players.reduce((s, p) => s + p.overall, 0), 1)}</strong></span><span>${T("avg")} <strong>${dec(teamAvg(players), 2)}</strong></span></div>`;
+
 // noms des joueurs dans l'ordre de passage au but
 const gkNames = (team) => (team.gkOrder || []).map((uid) => team.players.find((p) => p.uid === uid)).filter(Boolean).map(nameOf);
 
@@ -208,7 +212,7 @@ function teamCard(title, team) {
   const keeper = [...team.players].sort((a, b) => b.gk - a.gk)[0];
   return `
   <section class="team">
-    <div class="team-head"><h2>${title}</h2><div class="avg">${T("avg")} <strong>${team.avg.toFixed(2).replace(".", ",")}</strong></div></div>
+    <div class="team-head"><h2>${title}</h2>${teamNums(team.players)}</div>
     <ul>${team.players.map((p, i) => `<li style="--i:${i}"><span>${esc(nameOf(p))}</span><span class="soft">${fmt(p.overall)}</span></li>`).join("")}</ul>
     ${team.gkOrder
       ? `<div class="keeper"><strong>${T("gk_order")}</strong><ol class="gko">${gkNames(team).map((n, i) => `<li><span class="rank">${i + 1}</span>${esc(n)}</li>`).join("")}</ol></div>`
@@ -392,7 +396,7 @@ function openRate(uid) {
 function drawMatchEdit() {
   const e = state.editMatch;
   const col = (key, title, sel) => `
-    <div class="team"><div class="team-head"><h2>${title}</h2><div class="avg">${T("avg")} <strong>${teamAvg(e[key]).toFixed(2).replace(".", ",")}</strong></div></div>
+    <div class="team"><div class="team-head"><h2>${title}</h2>${teamNums(e[key])}</div>
       ${e[key].map((p, i) => `<button type="button" class="swap ${sel === i ? "on" : ""}" data-action="swap-pick" data-team="${key}" data-i="${i}" aria-pressed="${sel === i}"><span>${esc(nameOf(p))}</span><span class="soft">${fmt(p.overall)}</span></button>`).join("")}
     </div>`;
   dialog.innerHTML = `

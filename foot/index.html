@@ -134,7 +134,9 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 .teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 .team{padding:18px 18px 16px;border-radius:16px;background:var(--card);display:flex;flex-direction:column;gap:10px}
 .team-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.avg{font-size:15px;color:var(--soft)}
+.avg{font-size:15px;color:var(--soft);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 14px}
+.avg span{white-space:nowrap}
+.team-head{flex-wrap:wrap}
 .avg strong{font:700 24px var(--display);color:var(--lime)}
 .team li{min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);font-size:17px}
 .keeper{padding-top:10px;border-top:1px solid var(--line);font-size:15px;color:var(--soft)}
@@ -269,7 +271,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1797982219","./backend.js":"./backend.js?v=1797982219","./balance.js":"./balance.js?v=1797982219","./i18n.js":"./i18n.js?v=1797982219","./schedule.js":"./schedule.js?v=1797982219","./dua.js":"./dua.js?v=1797982219","./config.js":"./config.js?v=1797982219"}}</script>
-<script type="module" src="./app.js?v=1797982219"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798025633","./backend.js":"./backend.js?v=1798025633","./balance.js":"./balance.js?v=1798025633","./i18n.js":"./i18n.js?v=1798025633","./schedule.js":"./schedule.js?v=1798025633","./dua.js":"./dua.js?v=1798025633","./config.js":"./config.js?v=1798025633"}}</script>
+<script type="module" src="./app.js?v=1798025633"></script>
 </body>
 </html>
