@@ -80,6 +80,7 @@ const fr = {
   history: "Historique", no_match: "Aucun match pour l'instant",
   no_match_text: "Les matchs enregistrés apparaîtront ici, avec la date et les deux équipes.",
   col_date: "Date", delete: "Supprimer", delete_confirm: "Confirmer la suppression",
+  deleted_matches: "Matchs supprimés", restore: "Restaurer", match_restored: "Match restauré.",
   // erreurs
   err_rules: "Lecture impossible : vérifie les règles Firestore.",
   err_firebase: "Impossible de charger Firebase. Vérifie foot/config.js et ta connexion.",
@@ -172,6 +173,7 @@ const ar = {
   history: "السجل", no_match: "لا توجد مباريات بعد",
   no_match_text: "ستظهر هنا المباريات المحفوظة مع التاريخ والفريقين.",
   col_date: "التاريخ", delete: "حذف", delete_confirm: "تأكيد الحذف",
+  deleted_matches: "المباريات المحذوفة", restore: "استرجاع", match_restored: "تم استرجاع المباراة.",
   err_rules: "تعذرت القراءة: تحقق من قواعد Firestore.",
   err_firebase: "تعذر تحميل Firebase. تحقق من الاتصال.",
   err_generic: "حدث خطأ.",

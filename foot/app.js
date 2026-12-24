@@ -297,10 +297,18 @@ function teamCard(title, team, side = "a") {
 }
 
 function historyView() {
-  const list = state.matches.filter((m) => !m.deleted).sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+  const recent = (a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt);
+  const list = state.matches.filter((m) => !m.deleted).sort(recent);
+  // un match supprimé est seulement masqué : l'admin peut le remettre avec ses équipes et son résultat
+  const removed = isAdmin() ? state.matches.filter((m) => m.deleted).sort(recent) : [];
+  const trash = removed.length ? `
+  <section class="trash">
+    <h2>${T("deleted_matches")}</h2>
+    ${removed.map((m) => `<div class="trow"><span>${esc(frDate(m.date))}${hasScore(m) ? ` <bdi dir="ltr">(${m.scoreA} – ${m.scoreB})</bdi>` : ""}</span><button class="link" data-action="restore-match" data-id="${m.id}">${T("restore")}</button></div>`).join("")}
+  </section>` : "";
   if (!list.length) return `
     <div class="title"><h1>${T("history")}</h1></div>
-    <div class="empty"><h2>${T("no_match")}</h2><p>${T("no_match_text")}</p></div>`;
+    <div class="empty"><h2>${T("no_match")}</h2><p>${T("no_match_text")}</p></div>${trash}`;
   const names = (t) => t.players.map((p) => esc(nameOf(p))).join(", ");
   const won = (m, k) => (hasScore(m) && m["score" + k] > m["score" + (k === "A" ? "B" : "A")] ? "win" : "");
   const wonTag = (m, k) => (won(m, k) ? ` <em class="wtag">${T("winner")}</em>` : "");
@@ -316,7 +324,7 @@ function historyView() {
       <p class="${won(m, "B")}"><strong>${T("team_b")}</strong>${wonTag(m, "B")} <span class="soft">· ${fmt(m.teamB.avg)}</span><br>${names(m.teamB)}${gkLine(m.teamB)}</p>
       <span class="hact">${isAdmin() ? `<button class="link" data-action="score-match" data-id="${m.id}">${T("result")}</button><button class="link" data-action="edit-match" data-id="${m.id}">${T("modify")}</button><button class="link danger" data-action="del-match" data-id="${m.id}">${T("delete")}</button>` : ""}</span>
     </article>`).join("")}
-  </div>`;
+  </div>${trash}`;
 }
 
 const wallDate = (ms) => new Date(ms).toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -687,11 +695,16 @@ const ACTIONS = {
     return "norender";
   },
   async "del-match"(el) {
-    // un match issu du vote est masqué plutôt qu'effacé, sinon il serait recréé automatiquement
-    if (el.dataset.sure) return el.dataset.id.startsWith("vote-") ? be.updateMatch(el.dataset.id, { deleted: true }) : be.deleteMatch(el.dataset.id);
+    // masqué plutôt qu'effacé : on peut le restaurer, et un match issu du vote n'est pas recréé
+    if (el.dataset.sure) return be.updateMatch(el.dataset.id, { deleted: true });
     el.dataset.sure = "1";
     el.textContent = T("delete_confirm");
     return "norender";
+  },
+  async "restore-match"(el) {
+    if (!isAdmin()) return;
+    await be.updateMatch(el.dataset.id, { deleted: false });
+    toast(T("match_restored"));
   },
 };
 
