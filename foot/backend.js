@@ -42,10 +42,13 @@ async function firebaseBackend() {
       const ref = F.doc(db, "matches", id);
       if (!(await tx.get(ref)).exists()) tx.set(ref, match);
     }),
-    // Vote « je joue » : l'heure est celle du serveur, elle fixe l'ordre d'arrivée
+    // Vote « je joue » : l'heure est celle du serveur, elle fixe l'ordre d'arrivée.
+    // Les votes arrivent en direct ; pending = le mien, pas encore confirmé par le serveur (rang pas sûr).
     watchVotes: (date, cb, onErr) =>
-      F.onSnapshot(F.query(F.collection(db, "votes"), F.where("match", "==", date)), (s) =>
-        cb(s.docs.map((d) => { const v = d.data({ serverTimestamps: "estimate" }); return { id: d.id, uid: v.uid, at: v.at?.toMillis?.() ?? Date.now() }; })), onErr),
+      F.onSnapshot(F.query(F.collection(db, "votes"), F.where("match", "==", date)), { includeMetadataChanges: true }, (s) =>
+        cb(s.docs.map((d) => { const v = d.data({ serverTimestamps: "estimate" }); return { id: d.id, uid: v.uid, at: v.at?.toMillis?.() ?? Date.now(), pending: d.metadata.hasPendingWrites }; })), onErr),
+    // au retour dans l'appli (téléphone), on rouvre la connexion pour recevoir tout de suite les votes manqués
+    async refresh() { await F.disableNetwork(db); await F.enableNetwork(db); },
     // votes d'un match passé, lus une seule fois (pour récupérer un match non enregistré)
     async getVotes(date) {
       const s = await F.getDocs(F.query(F.collection(db, "votes"), F.where("match", "==", date)));
@@ -129,6 +132,7 @@ function demoBackend() {
     async saveMatchAs(mid, match) { save((d) => { d.matches = d.matches.filter((m) => m.id !== mid); d.matches.push({ id: mid, ...match }); }); },
     watchVotes: (date, cb) => sub("votes")((all) => cb(all.filter((v) => v.match === date))),
     async getVotes(date) { return (load().votes || []).filter((v) => v.match === date); },
+    async refresh() { emit(); },
     async vote(date, uid) { save((d) => { d.votes = (d.votes || []).filter((v) => v.id !== `${date}_${uid}`); d.votes.push({ id: `${date}_${uid}`, match: date, uid, at: Date.now() }); }); },
     async unvote(date, uid) { save((d) => { d.votes = (d.votes || []).filter((v) => v.id !== `${date}_${uid}`); }); },
     async deleteMatch(mid) { save((d) => { d.matches = d.matches.filter((m) => m.id !== mid); }); },

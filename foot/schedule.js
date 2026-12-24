@@ -1,7 +1,6 @@
 // Calendrier des matchs : mercredi 20h et samedi 20h (heure du Maroc).
 // Le vote de chaque match ouvre 46 h avant : lundi 22h pour mercredi, jeudi 22h pour samedi.
 // Fichier partagé par le site et par la tâche GitHub (tools/admin-job).
-export const TZ = "Africa/Casablanca";
 export const SLOTS = [
   { day: 3, hour: 20, openBefore: 46 }, // mercredi
   { day: 6, hour: 20, openBefore: 46 }, // samedi
@@ -9,13 +8,10 @@ export const SLOTS = [
 export const MAX_PLAYERS = 10;
 const H = 3600e3, DAY = 24 * H;
 
-// L'heure qu'il est au Maroc, exprimée en millisecondes « d'horloge murale »
-export function wallNow(now = new Date()) {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(now).map((x) => [x.type, x.value]));
-  return Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute);
-}
+// Depuis le 20 septembre 2026, le Maroc est à l'heure GMT toute l'année : l'heure au Maroc est l'heure UTC.
+// On n'utilise pas le fuseau du téléphone : un appareil pas à jour croit encore à GMT+1 et ouvrirait
+// le vote une heure trop tôt.
+export const wallNow = (now = new Date()) => now.getTime();
 
 export function slotsAround(wall, back, ahead) {
   const out = [];
@@ -31,3 +27,6 @@ export function slotsAround(wall, back, ahead) {
 // Le prochain match à jouer, et ceux qui viennent d'être joués
 export const nextSlot = (wall) => slotsAround(wall, 0, 8).find((s) => s.kickoff > wall);
 export const pastSlots = (wall, days = 4) => slotsAround(wall, days, 0).filter((s) => s.kickoff <= wall);
+
+// Prochain moment où l'écran du vote change : ouverture du vote ou coup d'envoi
+export const nextChange = (wall) => { const s = nextSlot(wall); return wall < s.open ? s.open : s.kickoff; };

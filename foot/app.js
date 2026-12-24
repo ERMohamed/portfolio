@@ -1,7 +1,7 @@
 import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
 import { CATS, POSITIONS, SKILLS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup } from "./balance.js";
-import { wallNow, nextSlot, pastSlots, MAX_PLAYERS } from "./schedule.js";
+import { wallNow, nextSlot, nextChange, pastSlots, MAX_PLAYERS } from "./schedule.js";
 import { loadDua } from "./dua.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
 
@@ -48,7 +48,10 @@ const myRating = (uid) => state.ratings.find((r) => r.rater === state.me.uid && 
 const LOGO = `<div class="logo" dir="ltr">T<span>3</span>AZILA</div>`;
 const LANG_BTN = () => `<button type="button" class="link lang" data-action="lang" lang="${getLang() === "ar" ? "fr" : "ar"}">${T("other_lang")}</button>`;
 
+let holdUntil = 0, queued = null; // voir liveRender
+
 function render() {
+  clearTimeout(queued); queued = null; // l'écran va être à jour : un redessin en attente devient inutile
   if (state.me === undefined) { root.innerHTML = `<p class="loading">${T("loading")}</p>`; return; }
   const act = document.activeElement?.dataset?.search, pos = document.activeElement?.selectionStart;
   root.innerHTML = state.me ? appView() : authView();
@@ -56,6 +59,18 @@ function render() {
   applySearch();
   if (act) { const i = root.querySelector(`[data-search="${act}"]`); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch {} } }
 }
+
+// Les données arrivent en direct (votes, notes…). Sur ordinateur, redessiner pendant qu'on appuie sur un
+// bouton ferait perdre le clic : on attend que le bouton soit relâché.
+function liveRender() {
+  clearTimeout(queued); queued = null;
+  const wait = holdUntil - Date.now();
+  if (wait > 0) queued = setTimeout(liveRender, wait); else render();
+}
+const release = () => { holdUntil = Date.now() + 80; if (queued) liveRender(); };
+document.addEventListener("pointerdown", () => { holdUntil = Date.now() + 1500; }, true);
+document.addEventListener("pointerup", release, true);
+document.addEventListener("pointercancel", release, true);
 
 const searchBox = (key) => `<div class="field search"><input type="search" data-search="${key}" placeholder="${T("search_ph")}" aria-label="${T("search_ph")}" value="${esc(state.search[key])}"></div>`;
 
@@ -143,11 +158,13 @@ function appView() {
   if (needsName(me)) return gateView();
   const tabs = [["players", T("nav_players"), T("nav_players")], ["match", T("nav_match"), T("nav_new_match")], ["history", T("nav_history"), T("nav_history")]];
   const view = state.tab === "players" ? playersView(st) : state.tab === "match" ? matchView(st) : historyView();
+  // pendant le vote, le nombre d'inscrits se voit en direct depuis n'importe quel onglet
+  const live = wallNow() >= nextSlot(wallNow()).open ? state.votes.filter((v) => st.has(v.uid)).length : null;
   return `
   <header class="top">
     ${LOGO}
     <nav class="nav" aria-label="Navigation principale">
-      ${tabs.map(([id, short, long]) => `<button data-action="tab" data-tab="${id}" ${state.tab === id ? `aria-current="page"` : ""}><span class="m">${short}</span><span class="d">${long}</span></button>`).join("")}
+      ${tabs.map(([id, short, long]) => `<button data-action="tab" data-tab="${id}" ${state.tab === id ? `aria-current="page"` : ""}><span class="m">${short}</span><span class="d">${long}</span>${id === "match" && live ? `<em class="live">${live}</em>` : ""}</button>`).join("")}
     </nav>
     <div class="who"><button class="link myname" data-action="edit-name" title="${T("edit_name")}">${esc(me?.name || state.me.email)}${isAdmin() ? `<span class="d"> · ${T("admin")}</span>` : ""}</button>${LANG_BTN()}<button class="link" data-action="logout">${T("logout")}</button></div>
   </header>
@@ -330,6 +347,9 @@ function historyView() {
 const wallDate = (ms) => new Date(ms).toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const wallHour = (ms) => new Date(ms).getUTCHours();
 
+// Ordre d'arrivée fixé par l'heure du serveur ; un vote pas encore confirmé passe après les confirmés
+const voteOrder = (a, b) => !!a.pending - !!b.pending || a.at - b.at || a.uid.localeCompare(b.uid);
+
 // Vote du prochain match : les 10 premiers inscrits jouent, les suivants attendent
 function voteView(st) {
   const wall = wallNow();
@@ -337,7 +357,7 @@ function voteView(st) {
   const head = `<div class="title"><h1>${T("next_match")}</h1><p class="sub date">${T("at_hour", { date: wallDate(slot.kickoff), hour: wallHour(slot.kickoff) })}</p></div>`;
   if (wall < slot.open) return `${head}
     <div class="empty small"><h2>${T("vote_closed_title")}</h2><p>${T("vote_opens", { date: wallDate(slot.open), hour: wallHour(slot.open) })}</p></div>`;
-  const voters = state.votes.filter((v) => st.has(v.uid)).sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid));
+  const voters = state.votes.filter((v) => st.has(v.uid)).sort(voteOrder);
   const ins = voters.slice(0, MAX_PLAYERS), wait = voters.slice(MAX_PLAYERS);
   const mine = voters.findIndex((v) => v.uid === state.me.uid);
   const full = ins.length === MAX_PLAYERS;
@@ -359,7 +379,7 @@ function voteView(st) {
       <div class="cta">
         ${mine < 0 ? `<button class="btn primary" data-action="vote" ${state.busy ? "disabled" : ""}>${T("i_play")}</button>`
                    : `<button class="btn ghost" data-action="unvote" ${state.busy ? "disabled" : ""}>${T("i_quit")}</button>`}
-        <p class="hint">${mine < 0 ? T("my_out") : mine < MAX_PLAYERS ? T("my_in", { n: mine + 1 }) : T("my_wait", { n: mine - MAX_PLAYERS + 1 })}</p>
+        <p class="hint">${mine < 0 ? T("my_out") : voters[mine].pending ? T("my_sending") : mine < MAX_PLAYERS ? T("my_in", { n: mine + 1 }) : T("my_wait", { n: mine - MAX_PLAYERS + 1 })}</p>
       </div>
       <h2 class="h3">${T("registered")}</h2>
       ${ins.length ? `<ol class="list vlist">${ins.map(row).join("")}</ol>` : `<p class="sub">${T("my_out")}</p>`}
@@ -626,12 +646,15 @@ const ACTIONS = {
   },
   "match-mode": (el) => { state.matchMode = el.dataset.mode; },
   "players-mode": (el) => { state.playersMode = el.dataset.mode; },
-  vote: () => be.vote(state.voteDate, state.me.uid),
+  async vote() {
+    try { await be.vote(state.voteDate, state.me.uid); }
+    catch (e) { if (e?.code !== "permission-denied") throw e; toast(T("vote_refused")); }
+  },
   unvote: () => be.unvote(state.voteDate, state.me.uid),
   "vote-remove": (el) => isAdmin() && be.unvote(state.voteDate, el.dataset.uid),
   async "vote-save"(el) {
     const date = el.dataset.date;
-    const ins = state.votes.filter((v) => stats().has(v.uid)).sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid)).slice(0, MAX_PLAYERS);
+    const ins = state.votes.filter((v) => stats().has(v.uid)).sort(voteOrder).slice(0, MAX_PLAYERS);
     if (!isAdmin() || ins.length < MAX_PLAYERS) return;
     await be.saveMatchAs(`vote-${date}`, { date, createdAt: Date.now(), ...addKeeperOrder(makeTeams(ins.map((v) => v.uid), stats(), 0, false)) });
     toast(T("match_saved"));
@@ -842,7 +865,7 @@ async function autoSavePast() {
     autoTried.set(id, Date.now());
     try {
       const st = stats();
-      const ins = (await be.getVotes(slot.date)).filter((v) => st.has(v.uid)).sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid)).slice(0, MAX_PLAYERS);
+      const ins = (await be.getVotes(slot.date)).filter((v) => st.has(v.uid)).sort(voteOrder).slice(0, MAX_PLAYERS);
       if (ins.length < 2) continue;
       await be.createMatchIfAbsent(id, { date: slot.date, createdAt: Date.now(), auto: true, ...addKeeperOrder(makeTeams(ins.map((v) => v.uid), st, 0, false)) });
     } catch (e) { console.warn("Enregistrement automatique impossible", id, e?.code || e); }
@@ -856,25 +879,54 @@ function watchCurrentVote() {
   if (date === state.voteDate && voteUnsub) return;
   voteUnsub?.();
   state.voteDate = date; state.votes = [];
-  voteUnsub = be.watchVotes(date, (v) => { state.votes = v; render(); }, console.error);
+  voteUnsub = be.watchVotes(date, (v) => { state.votes = v; liveRender(); }, (e) => { console.error(e); voteUnsub = null; });
 }
-setInterval(() => {
+
+// Message quand le vote ouvre pendant que l'appli est ouverte
+let voteWasOpen = null;
+function announceVote() {
+  const wall = wallNow(), open = wall >= nextSlot(wall).open;
+  if (voteWasOpen === false && open && state.me) toast(T("vote_open_now"));
+  voteWasOpen = open;
+}
+function onClock(everyTab) {
+  announceVote();
   if (!state.me) return;
   watchCurrentVote();
   autoSavePast();
-  // l'ouverture du vote dépend de l'heure : on rafraîchit l'onglet Match, sauf pendant une saisie
-  if (state.tab === "match" && !dialog.open && !document.activeElement?.matches?.("input")) render();
-}, 30000);
+  // l'ouverture du vote dépend de l'heure : on redessine l'onglet Match (tous les onglets à l'heure exacte), sauf pendant une saisie
+  if ((everyTab || state.tab === "match") && !dialog.open && !document.activeElement?.matches?.("input")) liveRender();
+}
+// À l'heure exacte (ouverture du vote, coup d'envoi), l'écran change tout seul chez tous les connectés.
+// Au moins toutes les heures on recalcule, car un téléphone en veille retarde les minuteries.
+let changeTimer = null;
+function scheduleChange() {
+  clearTimeout(changeTimer);
+  const wall = wallNow();
+  changeTimer = setTimeout(() => { onClock(true); scheduleChange(); }, Math.min(nextChange(wall) - wall + 50, 3600e3));
+}
+announceVote();
+scheduleChange();
+setInterval(() => onClock(), 30000);
+
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  onClock(true); scheduleChange();
+  // de retour après une pause pendant un vote : on rouvre la connexion pour avoir la liste à jour
+  const wall = wallNow();
+  if (state.me && hiddenAt && Date.now() - hiddenAt > 30e3 && wall >= nextSlot(wall).open) be.refresh().catch(console.error);
+});
 
 function startWatching() {
   const onErr = (e) => { console.error(e); toast(T("err_rules")); };
   unsubs = [
     be.watchUsers((v) => {
       state.users = v; state.usersLoaded = true;
-      render();
+      liveRender();
     }, onErr),
-    be.watchRatings((v) => { state.ratings = v; state.ratingsLoaded = true; autoSavePast(); render(); }, onErr),
-    be.watchMatches((v) => { state.matches = v; state.matchesLoaded = true; autoSavePast(); render(); }, onErr),
+    be.watchRatings((v) => { state.ratings = v; state.ratingsLoaded = true; autoSavePast(); liveRender(); }, onErr),
+    be.watchMatches((v) => { state.matches = v; state.matchesLoaded = true; autoSavePast(); liveRender(); }, onErr),
   ];
   watchCurrentVote();
   unsubs.push(be.watchBanned((v) => {
@@ -882,8 +934,8 @@ function startWatching() {
   }, console.error));
   // l'email de chaque joueur est rangé à part : seuls lui et l'admin peuvent le lire
   be.saveEmail(state.me.uid, state.me.email).catch(console.error);
-  if (isAdmin()) unsubs.push(be.watchPwRequests((v) => { state.pwRequests = v; render(); }, console.error));
-  if (isAdmin()) unsubs.push(be.watchEmails((v) => { state.emails = v; render(); }, console.error));
+  if (isAdmin()) unsubs.push(be.watchPwRequests((v) => { state.pwRequests = v; liveRender(); }, console.error));
+  if (isAdmin()) unsubs.push(be.watchEmails((v) => { state.emails = v; liveRender(); }, console.error));
 }
 
 getBackend().then((b) => {

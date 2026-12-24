@@ -14,6 +14,11 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/banned/$(request.auth.uid));
     }
 
+    // Coup d'envoi d'une date AAAA-MM-JJ : 20h au Maroc = 20h UTC (heure GMT toute l'année depuis septembre 2026)
+    function kickoff(day) {
+      return timestamp.date(int(day[0:4]), int(day[5:7]), int(day[8:10])) + duration.value(20, 'h');
+    }
+
     function note(v) { return v is int && v >= 1 && v <= 10; }
     // tir, passe, vitesse : absents des anciennes notes, validés quand ils sont là
     function optNote(k) { return !(k in request.resource.data) || note(request.resource.data[k]); }
@@ -63,13 +68,16 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Votes « je joue » : un par joueur et par match, horodaté par le serveur (ordre d'arrivée)
+    // Votes « je joue » : un par joueur et par match, horodaté par le serveur (ordre d'arrivée).
+    // Acceptés seulement entre l'ouverture (46 h avant) et le coup d'envoi, quelle que soit l'heure du téléphone.
     match /votes/{id} {
       allow read: if signedIn();
       allow create: if signedIn() && !banned()
         && request.resource.data.uid == request.auth.uid
         && id == request.resource.data.match + '_' + request.auth.uid
-        && request.resource.data.at == request.time;
+        && request.resource.data.at == request.time
+        && request.time + duration.value(46, 'h') >= kickoff(request.resource.data.match)
+        && request.time < kickoff(request.resource.data.match);
       allow delete: if signedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
     }
 
@@ -77,12 +85,12 @@ service cloud.firestore {
     match /matches/{id} {
       allow read: if signedIn();
       allow write: if isAdmin();
-      // Une fois l'heure du match passée (20h au Maroc = 19h UTC), l'appli de n'importe quel joueur
+      // Une fois l'heure du match passée, l'appli de n'importe quel joueur
       // peut créer, une seule fois, le match issu du vote. Seul l'admin peut ensuite le modifier.
       allow create: if signedIn() && !banned()
         && id.matches('^vote-[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && request.resource.data.date == id[5:15]
-        && request.time >= timestamp.date(int(id[5:9]), int(id[10:12]), int(id[13:15])) + duration.value(19, 'h');
+        && request.time >= kickoff(id[5:15]);
     }
   }
 }
