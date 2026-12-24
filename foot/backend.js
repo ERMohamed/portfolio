@@ -37,10 +37,20 @@ async function firebaseBackend() {
       F.setDoc(F.doc(db, "ratings", `${rater}_${target}`), { rater, target, ...notes, updatedAt: Date.now() }),
     saveMatch: (match) => F.addDoc(F.collection(db, "matches"), match),
     saveMatchAs: (id, match) => F.setDoc(F.doc(db, "matches", id), match),
+    // crée le match seulement s'il n'existe pas encore (plusieurs applis peuvent essayer en même temps)
+    createMatchIfAbsent: (id, match) => F.runTransaction(db, async (tx) => {
+      const ref = F.doc(db, "matches", id);
+      if (!(await tx.get(ref)).exists()) tx.set(ref, match);
+    }),
     // Vote « je joue » : l'heure est celle du serveur, elle fixe l'ordre d'arrivée
     watchVotes: (date, cb, onErr) =>
       F.onSnapshot(F.query(F.collection(db, "votes"), F.where("match", "==", date)), (s) =>
         cb(s.docs.map((d) => { const v = d.data({ serverTimestamps: "estimate" }); return { id: d.id, uid: v.uid, at: v.at?.toMillis?.() ?? Date.now() }; })), onErr),
+    // votes d'un match passé, lus une seule fois (pour récupérer un match non enregistré)
+    async getVotes(date) {
+      const s = await F.getDocs(F.query(F.collection(db, "votes"), F.where("match", "==", date)));
+      return s.docs.map((d) => ({ id: d.id, uid: d.data().uid, at: d.data().at?.toMillis?.() ?? 0 }));
+    },
     vote: (date, uid) => F.setDoc(F.doc(db, "votes", `${date}_${uid}`), { match: date, uid, at: F.serverTimestamp() }),
     unvote: (date, uid) => F.deleteDoc(F.doc(db, "votes", `${date}_${uid}`)),
     deleteMatch: (id) => F.deleteDoc(F.doc(db, "matches", id)),
@@ -115,8 +125,10 @@ function demoBackend() {
       });
     },
     async saveMatch(match) { save((d) => { d.matches.push({ id: id(), ...match }); }); },
+    async createMatchIfAbsent(mid, match) { save((d) => { if (!d.matches.some((m) => m.id === mid)) d.matches.push({ id: mid, ...match }); }); },
     async saveMatchAs(mid, match) { save((d) => { d.matches = d.matches.filter((m) => m.id !== mid); d.matches.push({ id: mid, ...match }); }); },
     watchVotes: (date, cb) => sub("votes")((all) => cb(all.filter((v) => v.match === date))),
+    async getVotes(date) { return (load().votes || []).filter((v) => v.match === date); },
     async vote(date, uid) { save((d) => { d.votes = (d.votes || []).filter((v) => v.id !== `${date}_${uid}`); d.votes.push({ id: `${date}_${uid}`, match: date, uid, at: Date.now() }); }); },
     async unvote(date, uid) { save((d) => { d.votes = (d.votes || []).filter((v) => v.id !== `${date}_${uid}`); }); },
     async deleteMatch(mid) { save((d) => { d.matches = d.matches.filter((m) => m.id !== mid); }); },

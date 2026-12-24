@@ -1,7 +1,7 @@
 import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
 import { CATS, POSITIONS, SKILLS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup } from "./balance.js";
-import { wallNow, nextSlot, MAX_PLAYERS } from "./schedule.js";
+import { wallNow, nextSlot, pastSlots, MAX_PLAYERS } from "./schedule.js";
 import { loadDua } from "./dua.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
 
@@ -161,7 +161,7 @@ function records() {
   const map = new Map();
   const get = (uid) => map.get(uid) || map.set(uid, { played: 0, won: 0, draw: 0, lost: 0 }).get(uid);
   for (const m of state.matches) {
-    if (!hasScore(m)) continue;
+    if (m.deleted || !hasScore(m)) continue;
     for (const [team, mine, other] of [[m.teamA, m.scoreA, m.scoreB], [m.teamB, m.scoreB, m.scoreA]])
       for (const p of team.players) { const r = get(p.uid); r.played++; if (mine > other) r.won++; else if (mine < other) r.lost++; else r.draw++; }
   }
@@ -297,7 +297,7 @@ function teamCard(title, team, side = "a") {
 }
 
 function historyView() {
-  const list = [...state.matches].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+  const list = state.matches.filter((m) => !m.deleted).sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
   if (!list.length) return `
     <div class="title"><h1>${T("history")}</h1></div>
     <div class="empty"><h2>${T("no_match")}</h2><p>${T("no_match_text")}</p></div>`;
@@ -339,7 +339,7 @@ function voteView(st) {
   if (state.teamSig !== undefined && sig !== state.teamSig) state.teamAnimUntil = Date.now() + 900;
   state.teamSig = sig;
   const anim = Date.now() < (state.teamAnimUntil || 0) ? "changed" : "";
-  const savedMatch = state.matches.find((m) => m.id === `vote-${slot.date}`);
+  const savedMatch = state.matches.find((m) => m.id === `vote-${slot.date}` && !m.deleted);
   const saved = !!savedMatch;
   // une fois enregistré, on affiche le match enregistré (équipes figées + ordre des gardiens)
   const shown = full && savedMatch ? savedMatch : teams;
@@ -687,7 +687,8 @@ const ACTIONS = {
     return "norender";
   },
   async "del-match"(el) {
-    if (el.dataset.sure) return be.deleteMatch(el.dataset.id);
+    // un match issu du vote est masqué plutôt qu'effacé, sinon il serait recréé automatiquement
+    if (el.dataset.sure) return el.dataset.id.startsWith("vote-") ? be.updateMatch(el.dataset.id, { deleted: true }) : be.deleteMatch(el.dataset.id);
     el.dataset.sure = "1";
     el.textContent = T("delete_confirm");
     return "norender";
@@ -817,6 +818,24 @@ document.addEventListener("visibilitychange", checkVersion);
 
 /* ---------- démarrage ---------- */
 
+// Enregistrement automatique : dès que l'heure d'un match est passée, la première appli ouverte
+// (celle de n'importe quel joueur) ajoute à l'historique les équipes issues du vote.
+const autoTried = new Map(); // match → heure du dernier essai (un nouvel essai toutes les 10 minutes au plus)
+async function autoSavePast() {
+  if (!state.me || !state.usersLoaded || !state.ratingsLoaded || !state.matchesLoaded) return;
+  for (const slot of pastSlots(wallNow(), 7)) {
+    const id = `vote-${slot.date}`;
+    if (state.matches.some((m) => m.id === id) || Date.now() - (autoTried.get(id) || 0) < 10 * 60 * 1000) continue;
+    autoTried.set(id, Date.now());
+    try {
+      const st = stats();
+      const ins = (await be.getVotes(slot.date)).filter((v) => st.has(v.uid)).sort((a, b) => a.at - b.at || a.uid.localeCompare(b.uid)).slice(0, MAX_PLAYERS);
+      if (ins.length < 2) continue;
+      await be.createMatchIfAbsent(id, { date: slot.date, createdAt: Date.now(), auto: true, ...addKeeperOrder(makeTeams(ins.map((v) => v.uid), st, 0, false)) });
+    } catch (e) { console.warn("Enregistrement automatique impossible", id, e?.code || e); }
+  }
+}
+
 // Écoute les votes du prochain match ; à l'heure du match, passe tout seul au suivant
 let voteUnsub = null;
 function watchCurrentVote() {
@@ -829,6 +848,7 @@ function watchCurrentVote() {
 setInterval(() => {
   if (!state.me) return;
   watchCurrentVote();
+  autoSavePast();
   // l'ouverture du vote dépend de l'heure : on rafraîchit l'onglet Match, sauf pendant une saisie
   if (state.tab === "match" && !dialog.open && !document.activeElement?.matches?.("input")) render();
 }, 30000);
@@ -840,8 +860,8 @@ function startWatching() {
       state.users = v; state.usersLoaded = true;
       render();
     }, onErr),
-    be.watchRatings((v) => { state.ratings = v; render(); }, onErr),
-    be.watchMatches((v) => { state.matches = v; render(); }, onErr),
+    be.watchRatings((v) => { state.ratings = v; state.ratingsLoaded = true; autoSavePast(); render(); }, onErr),
+    be.watchMatches((v) => { state.matches = v; state.matchesLoaded = true; autoSavePast(); render(); }, onErr),
   ];
   watchCurrentVote();
   unsubs.push(be.watchBanned((v) => {
@@ -860,7 +880,7 @@ getBackend().then((b) => {
     unsubs.forEach((u) => u && u());
     unsubs = [];
     voteUnsub?.(); voteUnsub = null;
-    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, rate: null, draft: null, votes: [], voteDate: null, tab: "players" });
+    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, ratingsLoaded: false, matchesLoaded: false, rate: null, draft: null, votes: [], voteDate: null, tab: "players" });
     if (user) startWatching();
     render();
   });

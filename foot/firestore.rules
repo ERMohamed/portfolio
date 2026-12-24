@@ -77,6 +77,12 @@ service cloud.firestore {
     match /matches/{id} {
       allow read: if signedIn();
       allow write: if isAdmin();
+      // Une fois l'heure du match passée (20h au Maroc = 19h UTC), l'appli de n'importe quel joueur
+      // peut créer, une seule fois, le match issu du vote. Seul l'admin peut ensuite le modifier.
+      allow create: if signedIn() && !banned()
+        && id.matches('^vote-[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.date == id[5:15]
+        && request.time >= timestamp.date(int(id[5:9]), int(id[10:12]), int(id[13:15])) + duration.value(19, 'h');
     }
   }
 }
