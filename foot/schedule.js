@@ -7,6 +7,8 @@ export const SLOTS = [
 ];
 export const MAX_PLAYERS = 10;
 export const MATCH_MS = 3600e3; // durée d'un match : ensuite ses inscrits peuvent de nouveau être notés
+export const MOTM_MS = 48 * 3600e3; // vote « homme du match » : ouvert jusqu'à 48 h après le coup d'envoi
+export const kickoffOf = (date) => Date.parse(`${date}T00:00:00Z`) + 20 * 3600e3; // 20h au Maroc (= GMT)
 const H = 3600e3, DAY = 24 * H;
 
 // Depuis le 20 septembre 2026, le Maroc est à l'heure GMT toute l'année : l'heure au Maroc est l'heure UTC.

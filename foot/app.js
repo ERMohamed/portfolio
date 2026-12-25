@@ -1,7 +1,7 @@
 import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
 import { CATS, POSITIONS, SKILLS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup, noteOf, KIT_COLORS, colorTeams } from "./balance.js";
-import { wallNow, nextSlot, nextChange, pastSlots, MAX_PLAYERS, MATCH_MS } from "./schedule.js";
+import { wallNow, nextSlot, nextChange, pastSlots, MAX_PLAYERS, MATCH_MS, MOTM_MS, kickoffOf } from "./schedule.js";
 import { loadDua } from "./dua.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
 
@@ -194,17 +194,70 @@ function appView() {
     <div class="who"><button class="link myname" data-action="edit-name" title="${T("edit_name")}">${esc(me?.name || state.me.email)}${isAdmin() ? `<span class="d"> · ${T("admin")}</span>` : ""}</button>${LANG_BTN()}<button class="link" data-action="logout">${T("logout")}</button></div>
   </header>
   ${DEMO ? demoBanner() : ""}
-  <main class="page ${state.tab}">${view}</main>`;
+  <main class="page ${state.tab}">${motmBanner()}${view}</main>`;
 }
 
 // Bilan de chaque joueur, recalculé à partir des matchs dont l'admin a saisi le résultat
 const hasScore = (m) => typeof m.scoreA === "number" && typeof m.scoreB === "number";
+const recent = (a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt);
+const playersOf = (m) => [...m.teamA.players, ...m.teamB.players];
+
+// Homme du match : voté par les joueurs du match (jamais pour soi), dès qu'il est fini et pendant 48 h.
+// Le vote se ferme avant si tous ont voté. L'admin peut trancher (m.motm), par exemple en cas d'égalité.
+function motmState(m) {
+  const wall = wallNow(), kick = kickoffOf(m.date);
+  const over = hasScore(m) || (m.id.startsWith("vote-") ? wall >= kick + MATCH_MS : m.date < today());
+  const ids = new Set(playersOf(m).map((p) => p.uid));
+  const voters = state.users.filter((u) => ids.has(u.id));
+  const count = new Map();
+  let votes = 0;
+  for (const u of voters) {
+    const pick = u.motmVotes?.[m.id];
+    if (!over || !ids.has(pick) || pick === u.id) continue;
+    votes++;
+    count.set(pick, (count.get(pick) || 0) + 1);
+  }
+  const top = Math.max(0, ...count.values());
+  const leaders = [...count].filter(([, n]) => n === top).map(([uid]) => uid);
+  const closed = over && (wall >= kick + MOTM_MS || (voters.length > 0 && votes === voters.length));
+  const open = over && !closed && !m.motm;
+  const me = voters.find((u) => u.id === state.me?.uid);
+  return { open, top, votes, leaders, total: voters.length, canVote: open && !!me, mine: me?.motmVotes?.[m.id], winners: m.motm ? [m.motm] : closed ? leaders : [] };
+}
+
+const motmNames = (m, uids) => playersOf(m).filter((p) => uids.includes(p.uid)).map((p) => esc(nameOf(p))).join(", ");
+
+// Ligne « homme du match » d'un match de l'historique
+function motmLine(m) {
+  const s = motmState(m);
+  let line = "";
+  if (s.winners.length) {
+    const detail = m.motm ? "" : ` <span class="soft">(${T("motm_voices", { n: s.top })}${s.winners.length > 1 ? ` · ${T("motm_tie")}` : ""})</span>`;
+    line = `★ ${T("motm")} : <strong>${motmNames(m, s.winners)}</strong>${detail}`;
+  } else if (s.open) {
+    // tant qu'on n'a pas voté, on ne voit pas qui est en tête (pour ne pas être influencé)
+    const show = s.leaders.length && !(s.canVote && !s.mine);
+    line = `★ ${show ? `${T("motm_lead")} : <strong>${motmNames(m, s.leaders)}</strong>` : T("motm_open")} <span class="soft">· ${T("motm_progress", { n: s.votes, total: s.total })}</span>`;
+  }
+  if (s.canVote) line += `<button class="link" data-action="motm-open" data-id="${m.id}">${T(s.mine ? "motm_change" : "motm_vote_btn")}</button>`;
+  return line ? `<span class="motm">${line}</span>` : "";
+}
+
+// Rappel visible sur tous les onglets : un match que j'ai joué attend mon vote
+function motmBanner() {
+  const m = state.matches.filter((x) => !x.deleted).sort(recent).find((x) => { const s = motmState(x); return s.canVote && !s.mine; });
+  return m ? `
+  <section class="motm-call">
+    <p><strong>★ ${T("motm_call")}</strong><span>${esc(frDate(m.date))}</span></p>
+    <button class="nb" data-action="motm-open" data-id="${m.id}">${T("motm_vote_btn")}</button>
+  </section>` : "";
+}
 function records() {
   const map = new Map();
   const get = (uid) => map.get(uid) || map.set(uid, { played: 0, won: 0, draw: 0, lost: 0, motm: 0 }).get(uid);
   for (const m of state.matches) {
     if (m.deleted) continue;
-    if (m.motm) get(m.motm).motm++;
+    for (const uid of motmState(m).winners) get(uid).motm++;
     if (!hasScore(m)) continue;
     for (const [team, mine, other] of [[m.teamA, m.scoreA, m.scoreB], [m.teamB, m.scoreB, m.scoreA]])
       for (const p of team.players) { const r = get(p.uid); r.played++; if (mine > other) r.won++; else if (mine < other) r.lost++; else r.draw++; }
@@ -343,7 +396,6 @@ function teamCard(title, team, side = "a") {
 }
 
 function historyView() {
-  const recent = (a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt);
   const list = state.matches.filter((m) => !m.deleted).sort(recent);
   // un match supprimé est seulement masqué : l'admin peut le remettre avec ses équipes et son résultat
   const removed = isAdmin() ? state.matches.filter((m) => m.deleted).sort(recent) : [];
@@ -357,7 +409,6 @@ function historyView() {
     <div class="empty"><h2>${T("no_match")}</h2><p>${T("no_match_text")}</p></div>${trash}`;
   const names = (t) => t.players.map((p) => esc(nameOf(p))).join(", ");
   const kitTag = (t) => (KIT_COLORS[t.color] ? `<span class="kittag">${dot(t.color)}${T("kit_" + t.color)}</span>` : "");
-  const motm = (m) => [...m.teamA.players, ...m.teamB.players].find((p) => p.uid === m.motm);
   const upcoming = (m) => !hasScore(m) && (m.id.startsWith("vote-") ? m.id === `vote-${nextSlot(wallNow()).date}` : m.date >= today());
   const won = (m, k) => (hasScore(m) && m["score" + k] > m["score" + (k === "A" ? "B" : "A")] ? "win" : "");
   const wonTag = (m, k) => (won(m, k) ? ` <em class="wtag">${T("winner")}</em>` : "");
@@ -371,7 +422,7 @@ function historyView() {
       const kit = upcoming(m) ? colorTeams(m, stats()) : m;
       return `
     <article class="hrow">
-      <h2>${esc(frDate(m.date))}${hasScore(m) ? `<span class="score" dir="ltr">${m.scoreA} – ${m.scoreB}</span>` : `<span class="score none">${T("result_none")}</span>`}${motm(m) ? `<span class="motm">★ ${T("motm")} : <strong>${esc(nameOf(motm(m)))}</strong></span>` : ""}</h2>
+      <h2>${esc(frDate(m.date))}${hasScore(m) ? `<span class="score" dir="ltr">${m.scoreA} – ${m.scoreB}</span>` : `<span class="score none">${T("result_none")}</span>`}${motmLine(m)}</h2>
       <p class="${won(m, "A")}"><strong>${T("team_a")}</strong>${wonTag(m, "A")} <span class="soft">· ${fmt(m.teamA.avg)}</span><br>${kitTag(kit.teamA)}${names(m.teamA)}${gkLine(m.teamA)}</p>
       <p class="${won(m, "B")}"><strong>${T("team_b")}</strong>${wonTag(m, "B")} <span class="soft">· ${fmt(m.teamB.avg)}</span><br>${kitTag(kit.teamB)}${names(m.teamB)}${gkLine(m.teamB)}</p>
       <span class="hact">${isAdmin() ? `${upcoming(m) ? `<button class="link" data-action="unsave" data-id="${m.id}">${T("unsave")}</button>` : ""}<button class="link" data-action="score-match" data-id="${m.id}">${T("result")}</button><button class="link" data-action="edit-match" data-id="${m.id}">${T("modify")}</button><button class="link danger" data-action="del-match" data-id="${m.id}">${T("delete")}</button>` : ""}</span>
@@ -735,6 +786,24 @@ const ACTIONS = {
     be.saveKits(state.me.uid, mine.includes(c) ? mine.filter((k) => k !== c) : [...mine, c])
       .catch((e) => { console.error(e); toast(errorText(e)); });
   },
+  "motm-open"(el) {
+    const m = state.matches.find((x) => x.id === el.dataset.id);
+    if (!m) return;
+    const s = motmState(m);
+    if (!s.canVote) return toast(T("motm_closed"));
+    const option = (p) => `<label><input type="radio" name="pick" value="${p.uid}" ${s.mine === p.uid ? "checked" : ""}><span>${esc(nameOf(p))}</span></label>`;
+    dialog.innerHTML = `
+    <form method="dialog" data-form="motm" data-id="${m.id}">
+      <div class="title"><h1 class="rate-title">${T("motm")}</h1><p class="sub date">${esc(frDate(m.date))}</p><p class="sub">${T("motm_sub")}</p></div>
+      <div class="list picks">${playersOf(m).filter((p) => p.uid !== state.me.uid).map(option).join("")}</div>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-action="close-rate">${T("cancel")}</button>
+        <button class="btn primary" value="ok">${T("motm_vote_btn")}</button>
+      </div>
+    </form>`;
+    showDialog();
+    return "norender";
+  },
   async vote() {
     try { await be.vote(state.voteDate, state.me.uid); }
     catch (e) { if (e?.code !== "permission-denied") throw e; toast(T("vote_refused")); }
@@ -935,6 +1004,14 @@ document.addEventListener("submit", async (ev) => {
     if (!e.ga) addKeeperOrder(upd);
     dialog.close();
     await run(async () => { await be.updateMatch(e.id, upd); toast(T("match_updated")); });
+    render();
+  } else if (form.dataset.form === "motm") {
+    ev.preventDefault();
+    if (!data.pick) return toast(T("motm_pick"));
+    const m = state.matches.find((x) => x.id === form.dataset.id);
+    dialog.close();
+    if (!m || !motmState(m).canVote || data.pick === state.me.uid) { toast(T("motm_closed")); return render(); }
+    await run(async () => { await be.saveMotmVote(state.me.uid, m.id, data.pick); toast(T("motm_saved")); });
     render();
   } else if (form.dataset.form === "rate") {
     ev.preventDefault();

@@ -29,6 +29,8 @@ async function firebaseBackend() {
     resetPassword: (email) => A.sendPasswordResetEmail(auth, email),
     saveName: (uid, name) => F.setDoc(F.doc(db, "users", uid), { name }, { merge: true }),
     saveKits: (uid, kits) => F.setDoc(F.doc(db, "users", uid), { kits }, { merge: true }),
+    // vote « homme du match » : rangé dans la fiche du votant, qu'il est le seul (avec l'admin) à pouvoir écrire
+    saveMotmVote: (uid, matchId, pick) => F.setDoc(F.doc(db, "users", uid), { motmVotes: { [matchId]: pick } }, { merge: true }),
     saveEmail: (uid, email) => F.setDoc(F.doc(db, "emails", uid), { email }),
     watchEmails: (cb, onErr) => watch("emails", cb, onErr),
     watchUsers: (cb, onErr) => watch("users", cb, onErr),
@@ -84,7 +86,7 @@ function demoBackend() {
     const acc = d.accounts.find((a) => a.uid === d.session);
     return {
       auth: acc ? { uid: acc.uid, email: acc.email } : null,
-      users: d.accounts.map((a) => ({ id: a.uid, name: a.name, createdAt: a.createdAt, kits: a.kits || [] })),
+      users: d.accounts.map((a) => ({ id: a.uid, name: a.name, createdAt: a.createdAt, kits: a.kits || [], motmVotes: a.motmVotes || {} })),
       ratings: d.ratings,
       matches: d.matches,
       votes: d.votes || [],
@@ -117,6 +119,7 @@ function demoBackend() {
     async resetPassword() { throw { code: "demo/no-reset" }; },
     async saveName(uid, name) { save((d) => { d.accounts.find((a) => a.uid === uid).name = name; }); },
     async saveKits(uid, kits) { save((d) => { d.accounts.find((a) => a.uid === uid).kits = kits; }); },
+    async saveMotmVote(uid, matchId, pick) { save((d) => { const a = d.accounts.find((x) => x.uid === uid); a.motmVotes = { ...a.motmVotes, [matchId]: pick }; }); },
     async saveEmail() {},
     watchEmails: (cb) => { cb(load().accounts.map((a) => ({ id: a.uid, email: a.email }))); return () => {}; },
     watchUsers: sub("users"),
