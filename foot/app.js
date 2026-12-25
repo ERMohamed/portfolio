@@ -19,6 +19,8 @@ const frDate = (d) => new Date(d + "T12:00:00").toLocaleDateString(dateLocale(),
 const state = {
   me: undefined, // undefined = chargement, null = déconnecté
   users: [], ratings: [], matches: [], emails: [],
+  myDoc: undefined, // ma fiche : undefined = chargement, null = pas encore de fiche
+  pending: [], // inscriptions à valider (vues par l'admin)
   usersLoaded: false, registering: false,
   tab: "players", authMode: "login", authError: "", busy: false,
   form: { first: "", last: "", email: "" },
@@ -37,6 +39,8 @@ const isAdmin = () =>
   !!state.me &&
   (ADMIN_EMAILS.map((e) => e.toLowerCase()).includes((state.me.email || "").toLowerCase()) ||
     (DEMO && be.firstUid() === state.me.uid));
+// accès à l'application : l'admin, et les joueurs qu'il a validés (les anciens comptes le sont)
+const allowed = () => !!state.me && (isAdmin() || (!!state.myDoc && !state.myDoc.pending));
 
 // nom actuel du joueur (un match garde le nom du jour où il a été créé)
 const nameOf = (p) => state.users.find((u) => u.id === p.uid)?.name || p.name;
@@ -180,6 +184,7 @@ function authView() {
           ${!reg && !DEMO ? `<button type="button" class="link forgot" data-action="reset">${T("forgot")}</button>` : ""}
         </div>
         <button class="btn primary" ${state.busy ? "disabled" : ""}>${reg ? T("create_btn") : T("login_btn")}</button>
+        ${reg ? `<p class="note">${T("register_note")}</p>` : ""}
       </form>
       ${duaCard()}
       <p class="switch">${reg ? T("have_account") : T("no_account")}
@@ -209,10 +214,46 @@ function gateView() {
   </main>`;
 }
 
+// Inscription envoyée : rien d'autre tant que l'admin n'a pas validé (l'écran s'ouvre ensuite tout seul)
+function pendingView() {
+  return `
+  <main class="auth">
+    <div class="auth-in">
+      <div class="auth-top">${LOGO}${LANG_BTN()}</div>
+      <div class="title"><h1>${T("pending_title")}</h1><p class="sub">${T("pending_sub")}</p></div>
+      <div class="pending-id"><strong>${esc(state.myDoc.name)}</strong><span dir="ltr">${esc(state.me.email)}</span></div>
+      ${duaCard()}
+      <p class="switch"><button type="button" class="link" data-action="logout">${T("logout")}</button></p>
+    </div>
+  </main>`;
+}
+
+// Nouvelles inscriptions : l'admin les valide ou les refuse, depuis n'importe quel onglet
+function approvals() {
+  if (!isAdmin() || !state.pending.length) return "";
+  return `
+  <section class="approvals">
+    <h2 class="h3">${T("approve_title")} <em class="live">${state.pending.length}</em></h2>
+    <ul>${[...state.pending].sort((a, b) => a.createdAt - b.createdAt).map((u) => `
+      <li>
+        <p><strong>${esc(u.name)}</strong><span dir="ltr">${esc(state.emails.find((e) => e.id === u.id)?.email || "")}</span></p>
+        <button class="nb" data-action="approve" data-uid="${u.id}">${T("approve")}</button>
+        <button class="link danger" data-action="refuse" data-uid="${u.id}">${T("refuse")}</button>
+      </li>`).join("")}
+    </ul>
+  </section>`;
+}
+
 function appView() {
+  const loading = `<p class="loading">${T("loading")}</p>`;
+  if (state.myDoc === undefined || state.registering) return loading;
+  if (!isAdmin()) {
+    if (!state.myDoc) return gateView(); // compte sans fiche : prénom et nom, puis validation
+    if (state.myDoc.pending) return pendingView();
+  }
+  if (!state.usersLoaded) return loading;
   const st = stats();
   const me = st.get(state.me.uid);
-  if (!state.usersLoaded || state.registering) return `<p class="loading">${T("loading")}</p>`;
   if (needsName(me)) return gateView();
   const tabs = [["players", T("nav_players"), T("nav_players")], ["match", T("nav_match"), T("nav_new_match")], ["history", T("nav_history"), T("nav_history")]];
   const view = state.tab === "players" ? playersView(st) : state.tab === "match" ? matchView(st) : historyView();
@@ -227,7 +268,7 @@ function appView() {
     <div class="who"><button class="link myname" data-action="edit-name" title="${T("edit_name")}" aria-label="${T("edit_name")}">${avatar(state.me.uid)}<span class="n d">${esc(me?.name || state.me.email)}${isAdmin() ? ` · ${T("admin")}` : ""}</span></button>${LANG_BTN()}<button class="link" data-action="logout">${T("logout")}</button></div>
   </header>
   ${DEMO ? demoBanner() : ""}
-  <main class="page ${state.tab}">${motmBanner()}${view}</main>`;
+  <main class="page ${state.tab}">${approvals()}${motmBanner()}${view}</main>`;
 }
 
 // Bilan de chaque joueur, recalculé à partir des matchs dont l'admin a saisi le résultat
@@ -808,6 +849,18 @@ const ACTIONS = {
     setPhoto(dialog.querySelector("form"), "");
     return "norender";
   },
+  async approve(el) {
+    if (!isAdmin()) return;
+    await be.approvePlayer(el.dataset.uid);
+    toast(T("approved_msg"));
+  },
+  async refuse(el) {
+    if (!isAdmin()) return;
+    if (!el.dataset.sure) { el.dataset.sure = "1"; el.textContent = T("refuse_confirm"); return "norender"; }
+    const uid = el.dataset.uid;
+    await be.deletePlayer(uid, state.ratings.filter((r) => r.rater === uid || r.target === uid).map((r) => r.id));
+    toast(T("refused_msg"));
+  },
   logout: () => be.logout(),
   tab: (el) => { state.tab = el.dataset.tab; },
   rate: (el) => openRate(el.dataset.uid),
@@ -1019,9 +1072,12 @@ document.addEventListener("submit", async (ev) => {
     state.form = { ...state.form, first, last };
     if (dialog.open) dialog.close();
     await run(async () => {
-      await be.saveName(uid, `${first} ${last}`);
-      if (kits) await be.saveKits(uid, kits);
-      if (photo !== null) await be.savePhoto(uid, photo);
+      if (uid === state.me.uid && !state.myDoc && !isAdmin()) await be.createProfile(uid, `${first} ${last}`);
+      else {
+        await be.saveName(uid, `${first} ${last}`);
+        if (kits) await be.saveKits(uid, kits);
+        if (photo !== null) await be.savePhoto(uid, photo);
+      }
       toast(T("name_saved"));
     });
     render();
@@ -1135,12 +1191,12 @@ function watchCurrentVote() {
 let voteWasOpen = null;
 function announceVote() {
   const wall = wallNow(), open = wall >= nextSlot(wall).open;
-  if (voteWasOpen === false && open && state.me) toast(T("vote_open_now"));
+  if (voteWasOpen === false && open && allowed()) toast(T("vote_open_now"));
   voteWasOpen = open;
 }
 function onClock(everyTab) {
   announceVote();
-  if (!state.me) return;
+  if (!allowed()) return;
   watchCurrentVote();
   autoSavePast();
   // l'ouverture du vote dépend de l'heure : on redessine l'onglet Match (tous les onglets à l'heure exacte), sauf pendant une saisie
@@ -1167,35 +1223,65 @@ document.addEventListener("visibilitychange", () => {
   if (state.me && hiddenAt && Date.now() - hiddenAt > 30e3 && wall >= nextSlot(wall).open) be.refresh().catch(console.error);
 });
 
-function startWatching() {
-  const onErr = (e) => { console.error(e); toast(T("err_rules")); };
-  unsubs = [
-    be.watchUsers((v) => {
-      state.users = v; state.usersLoaded = true;
+const onDataError = (e) => { console.error(e); toast(T("err_rules")); };
+let watching = false, sessionUnsubs = [];
+
+// Dès la connexion : ma fiche (validée ou non) et les comptes retirés
+function startSession() {
+  sessionUnsubs = [
+    be.watchMe(state.me.uid, (doc) => {
+      const waited = state.myDoc?.pending;
+      state.myDoc = doc;
+      if (allowed()) {
+        startWatching();
+        if (waited) toast(T("approved_welcome"));
+      } else stopWatching();
       liveRender();
-    }, onErr),
-    be.watchRatings((v) => { state.ratings = v; state.ratingsLoaded = true; autoSavePast(); liveRender(); }, onErr),
-    be.watchMatches((v) => { state.matches = v; state.matchesLoaded = true; autoSavePast(); liveRender(); }, onErr),
+    }, onDataError),
+    be.watchBanned((v) => {
+      if (v.some((b) => b.id === state.me?.uid)) { toast(T("banned_msg")); be.logout(); }
+    }, console.error),
   ];
-  watchCurrentVote();
-  unsubs.push(be.watchBanned((v) => {
-    if (v.some((b) => b.id === state.me?.uid)) { toast(T("banned_msg")); be.logout(); }
-  }, console.error));
   // l'email de chaque joueur est rangé à part : seuls lui et l'admin peuvent le lire
   be.saveEmail(state.me.uid, state.me.email).catch(console.error);
+}
+
+// Les données de l'application : réservées aux joueurs validés
+function startWatching() {
+  if (watching) return;
+  watching = true;
+  unsubs = [
+    be.watchUsers((v) => {
+      state.users = v.filter((u) => !u.pending || u.id === state.me?.uid);
+      state.pending = v.filter((u) => u.pending && u.id !== state.me?.uid);
+      state.usersLoaded = true;
+      liveRender();
+    }, onDataError),
+    be.watchRatings((v) => { state.ratings = v; state.ratingsLoaded = true; autoSavePast(); liveRender(); }, onDataError),
+    be.watchMatches((v) => { state.matches = v; state.matchesLoaded = true; autoSavePast(); liveRender(); }, onDataError),
+  ];
+  watchCurrentVote();
   if (isAdmin()) unsubs.push(be.watchPwRequests((v) => { state.pwRequests = v; liveRender(); }, console.error));
   if (isAdmin()) unsubs.push(be.watchEmails((v) => { state.emails = v; liveRender(); }, console.error));
+}
+
+function stopWatching() {
+  watching = false;
+  unsubs.forEach((u) => u && u());
+  unsubs = [];
+  voteUnsub?.(); voteUnsub = null;
+  Object.assign(state, { users: [], pending: [], ratings: [], matches: [], emails: [], pwRequests: [], votes: [], voteDate: null, usersLoaded: false, ratingsLoaded: false, matchesLoaded: false });
 }
 
 getBackend().then((b) => {
   be = b;
   be.onAuth((user) => {
     if (user?.uid === state.me?.uid && state.me !== undefined) return;
-    unsubs.forEach((u) => u && u());
-    unsubs = [];
-    voteUnsub?.(); voteUnsub = null;
-    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, ratingsLoaded: false, matchesLoaded: false, rate: null, draft: null, votes: [], voteDate: null, tab: "players" });
-    if (user) startWatching();
+    sessionUnsubs.forEach((u) => u && u());
+    sessionUnsubs = [];
+    stopWatching();
+    Object.assign(state, { me: user, myDoc: undefined, rate: null, draft: null, tab: "players" });
+    if (user) startSession();
     render();
   });
 }).catch((e) => {

@@ -50,7 +50,7 @@ for (const slot of pastSlots(wallNow(), 4)) {
   if ((await ref.get()).exists) continue;
   if (!stats) {
     const all = async (name) => (await db.collection(name).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-    stats = computeStats(await all("users"), await all("ratings"));
+    stats = computeStats((await all("users")).filter((u) => !u.pending), await all("ratings"));
   }
   const votes = (await db.collection("votes").where("match", "==", slot.date).get()).docs
     .map((d) => ({ uid: d.data().uid, at: d.data().at?.toMillis?.() ?? 0 }))

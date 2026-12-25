@@ -327,6 +327,17 @@ dialog input{background:var(--bg) !important}
 .nudge{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;border:1.5px dashed var(--line)}
 .nudge .link{padding:6px 0}
 
+/* validation des inscriptions */
+.pending-id{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:14px;background:var(--card);overflow-wrap:anywhere}
+.pending-id span{font-size:14px;color:var(--soft)}
+.approvals{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:14px;border:1.5px solid var(--lime);background:var(--me)}
+.approvals .h3{margin:0}
+.approvals .live{display:inline-block;min-width:22px;padding:0 6px;border-radius:999px;background:var(--lime);color:var(--bg);font:700 13px/22px var(--body);font-style:normal;text-align:center;vertical-align:middle}
+.approvals ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.approvals li{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.approvals li p{flex:1 1 120px;display:flex;flex-direction:column;min-width:0;margin:0;overflow-wrap:anywhere}
+.approvals li p span{font-size:14px;color:var(--soft);text-align:start}
+
 /* photo de profil */
 .avatar{flex:none;width:32px;height:32px;border-radius:50%;overflow:hidden;background:rgba(200,245,60,.16);display:inline-flex;align-items:flex-end;justify-content:center;font-style:normal}
 .avatar svg{width:88%;height:88%;fill:rgba(6,18,11,.72)}
@@ -439,7 +450,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798201108","./backend.js":"./backend.js?v=1798201108","./balance.js":"./balance.js?v=1798201108","./i18n.js":"./i18n.js?v=1798201108","./schedule.js":"./schedule.js?v=1798201108","./dua.js":"./dua.js?v=1798201108","./config.js":"./config.js?v=1798201108"}}</script>
-<script type="module" src="./app.js?v=1798201108"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798201760","./backend.js":"./backend.js?v=1798201760","./balance.js":"./balance.js?v=1798201760","./i18n.js":"./i18n.js?v=1798201760","./schedule.js":"./schedule.js?v=1798201760","./dua.js":"./dua.js?v=1798201760","./config.js":"./config.js?v=1798201760"}}</script>
+<script type="module" src="./app.js?v=1798201760"></script>
 </body>
 </html>

@@ -1,7 +1,9 @@
 // Deux implémentations de la même interface :
 //  - Firebase (comptes + base partagée) quand config.js est rempli
 //  - Démo (localStorage) sinon
-import { firebaseConfig } from "./config.js";
+import { firebaseConfig, ADMIN_EMAILS } from "./config.js";
+
+const isAdminEmail = (email) => ADMIN_EMAILS.some((a) => a.toLowerCase() === (email || "").trim().toLowerCase());
 
 export const DEMO = !firebaseConfig || !firebaseConfig.apiKey;
 const V = "10.12.2";
@@ -22,8 +24,16 @@ async function firebaseBackend() {
     onAuth: (cb) => A.onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, email: u.email } : null)),
     async register(name, email, password) {
       const { user } = await A.createUserWithEmailAndPassword(auth, email, password);
-      await F.setDoc(F.doc(db, "users", user.uid), { name, createdAt: Date.now() });
+      // une nouvelle inscription attend la validation de l'admin (les règles Firestore l'imposent aussi)
+      await F.setDoc(F.doc(db, "users", user.uid), { name, createdAt: Date.now(), ...(isAdminEmail(user.email) ? {} : { pending: true }) });
     },
+    // compte sans fiche (inscription interrompue) : la fiche créée attend aussi la validation
+    createProfile: (uid, name) => F.setDoc(F.doc(db, "users", uid), { name, createdAt: Date.now(), pending: true }),
+    approvePlayer: (uid) => F.setDoc(F.doc(db, "users", uid), { pending: false }, { merge: true }),
+    watchMe: (uid, cb, onErr) => F.onSnapshot(F.doc(db, "users", uid), { includeMetadataChanges: true }, (s) => {
+      if (!s.exists() && s.metadata.fromCache) return; // on attend la réponse du serveur
+      cb(s.exists() ? { id: s.id, ...s.data() } : null);
+    }, onErr),
     login: (email, password) => A.signInWithEmailAndPassword(auth, email, password),
     logout: () => A.signOut(auth),
     resetPassword: (email) => A.sendPasswordResetEmail(auth, email),
@@ -81,16 +91,18 @@ async function firebaseBackend() {
 function demoBackend() {
   const KEY = "foot-demo";
   const load = () => JSON.parse(localStorage.getItem(KEY) || '{"accounts":[],"ratings":[],"matches":[],"session":null}');
-  const subs = { auth: [], users: [], ratings: [], matches: [], votes: [] };
+  const subs = { auth: [], users: [], ratings: [], matches: [], votes: [], me: [], emails: [] };
   const values = () => {
     const d = load();
     const acc = d.accounts.find((a) => a.uid === d.session);
     return {
       auth: acc ? { uid: acc.uid, email: acc.email } : null,
-      users: d.accounts.map((a) => ({ id: a.uid, name: a.name, createdAt: a.createdAt, kits: a.kits || [], motmVotes: a.motmVotes || {}, photo: a.photo || "" })),
+      users: d.accounts.map((a) => ({ id: a.uid, name: a.name, createdAt: a.createdAt, kits: a.kits || [], motmVotes: a.motmVotes || {}, photo: a.photo || "", pending: !!a.pending })),
       ratings: d.ratings,
       matches: d.matches,
       votes: d.votes || [],
+      me: acc ? { id: acc.uid, name: acc.name, pending: !!acc.pending } : null,
+      emails: d.accounts.map((a) => ({ id: a.uid, email: a.email })),
     };
   };
   const emit = () => { const v = values(); for (const k in subs) subs[k].forEach((cb) => cb(v[k])); };
@@ -109,8 +121,16 @@ function demoBackend() {
       email = email.trim().toLowerCase();
       if (load().accounts.some((a) => a.email === email)) fail("auth/email-already-in-use");
       if (password.length < 6) fail("auth/weak-password");
-      save((d) => { const uid = id(); d.accounts.push({ uid, name, email, password, createdAt: Date.now() }); d.session = uid; });
+      save((d) => {
+        const uid = id();
+        // le premier compte de la démo est l'admin ; les suivants attendent sa validation
+        d.accounts.push({ uid, name, email, password, createdAt: Date.now(), pending: d.accounts.length > 0 && !isAdminEmail(email) });
+        d.session = uid;
+      });
     },
+    async createProfile(uid, name) { save((d) => { Object.assign(d.accounts.find((a) => a.uid === uid), { name, pending: true }); }); },
+    async approvePlayer(uid) { save((d) => { d.accounts.find((a) => a.uid === uid).pending = false; }); },
+    watchMe: (uid, cb) => sub("me")(cb),
     async login(email, password) {
       const acc = load().accounts.find((a) => a.email === email.trim().toLowerCase() && a.password === password);
       if (!acc) fail("auth/invalid-credential");
@@ -123,7 +143,7 @@ function demoBackend() {
     async savePhoto(uid, photo) { save((d) => { d.accounts.find((a) => a.uid === uid).photo = photo; }); },
     async saveMotmVote(uid, matchId, pick) { save((d) => { const a = d.accounts.find((x) => x.uid === uid); a.motmVotes = { ...a.motmVotes, [matchId]: pick }; }); },
     async saveEmail() {},
-    watchEmails: (cb) => { cb(load().accounts.map((a) => ({ id: a.uid, email: a.email }))); return () => {}; },
+    watchEmails: sub("emails"),
     watchUsers: sub("users"),
     watchRatings: sub("ratings"),
     watchMatches: sub("matches"),
