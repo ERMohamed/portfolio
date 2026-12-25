@@ -8,6 +8,37 @@ export const POSITIONS = ["gk", "def", "mid", "att"];
 export const SKILLS = ["sho", "pas", "spd"];
 export const CATS = [...POSITIONS, ...SKILLS];
 
+// Note donnée à une catégorie. La valeur à virgule est rangée dans x ; le champ principal garde
+// un entier, le seul format accepté par les règles Firestore.
+export const noteOf = (r, c) => r?.x?.[c] ?? r?.[c];
+
+// Couleurs de tenue qu'un joueur peut cocher
+export const KIT_COLORS = { white: "#F4F4F4", black: "#17181A", red: "#D93636", blue: "#2F6FE0", green: "#22B455", yellow: "#F2CF1D", orange: "#F28C28", grey: "#8C959C" };
+// paires qu'on distingue mal sur le terrain
+const ALIKE = ["white+grey", "red+orange", "yellow+orange"];
+const alike = (a, b) => a === b || ALIKE.includes(`${a}+${b}`) || ALIKE.includes(`${b}+${a}`);
+
+// Couleur de chaque équipe : celles que le plus de joueurs possèdent, différentes l'une de l'autre.
+// Résultat identique sur tous les appareils ; null si personne dans l'équipe n'a une couleur utilisable.
+export function teamColors(kitsA, kitsB) {
+  const choices = [null, ...Object.keys(KIT_COLORS)];
+  const owners = (team, c) => (c ? team.filter((kits) => kits.includes(c)).length : 0);
+  let best = [null, null], top = -1;
+  for (const a of choices) for (const b of choices) {
+    if (a && b && alike(a, b)) continue;
+    const na = owners(kitsA, a), nb = owners(kitsB, b);
+    const score = (na + nb) * 100 + Math.min(na, nb);
+    if (score > top) { top = score; best = [na ? a : null, nb ? b : null]; }
+  }
+  return best;
+}
+
+export function colorTeams(teams, stats) {
+  const kits = (t) => t.players.map((p) => stats.get(p.uid)?.kits || []);
+  const [a, b] = teamColors(kits(teams.teamA), kits(teams.teamB));
+  return { ...teams, teamA: { ...teams.teamA, color: a }, teamB: { ...teams.teamB, color: b } };
+}
+
 function cost(a, b) {
   // moyennes par poste (et non sommes) : reste juste quand une équipe a un joueur de plus
   let signed = 0, abs = 0;
@@ -50,13 +81,13 @@ export const DEFAULT_NOTE = 5; // niveau supposé d'un joueur que personne n'a e
 
 // Moyennes par poste et note globale de chaque joueur, à partir de toutes les notes reçues
 export function computeStats(users, ratings) {
-  const map = new Map(users.map((u) => [u.id, { uid: u.id, name: u.name, count: 0, n: {}, ...Object.fromEntries(CATS.map((c) => [c, 0])) }]));
+  const map = new Map(users.map((u) => [u.id, { uid: u.id, name: u.name, kits: u.kits || [], count: 0, n: {}, ...Object.fromEntries(CATS.map((c) => [c, 0])) }]));
   for (const r of ratings) {
     const s = map.get(r.target);
     if (!s || r.rater === r.target) continue;
     s.count++;
     // une ancienne note peut ne pas avoir tir / passe / vitesse : on ne compte que ce qui a été noté
-    for (const c of CATS) if (typeof r[c] === "number") { s[c] += r[c]; s.n[c] = (s.n[c] || 0) + 1; }
+    for (const c of CATS) { const v = noteOf(r, c); if (typeof v === "number") { s[c] += v; s.n[c] = (s.n[c] || 0) + 1; } }
   }
   for (const s of map.values()) {
     if (s.count) {
@@ -83,7 +114,7 @@ export function makeTeams(uids, stats, variant = 0, shuffle = true) {
   });
   const { a, b } = balance(players, variant, shuffle);
   const pack = (t) => ({ players: [...t].sort((x, y) => y.overall - x.overall), avg: teamAvg(t) });
-  return { teamA: pack(a), teamB: pack(b) };
+  return colorTeams({ teamA: pack(a), teamB: pack(b) }, stats);
 }
 
 // Ordre de passage au but, tiré au sort dans chaque équipe : tout le monde est gardien à son tour.

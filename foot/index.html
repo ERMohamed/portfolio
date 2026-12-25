@@ -108,7 +108,7 @@ input::placeholder{color:#8FA694}
 .prow[hidden],.picks label[hidden]{display:none}
 .search input{height:48px}
 input[type=search]::-webkit-search-cancel-button{filter:invert(1)}
-.hact{display:flex;gap:16px}
+.hact{display:flex;flex-wrap:wrap;gap:0 16px;max-width:260px}
 .trash{margin-top:28px;display:flex;flex-direction:column;gap:8px}
 .trash h2{font-size:18px;color:var(--soft)}
 .trow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 16px;border:1px dashed var(--line);border-radius:12px;color:var(--soft)}
@@ -283,7 +283,8 @@ dialog input{background:var(--bg) !important}
 .total .big{font:700 48px/1 var(--display);color:var(--lime)}
 .total .big span{font:400 15px var(--body);color:var(--soft)}
 .sheet-actions{display:flex;gap:10px}
-.sheet-actions .ghost{flex:none;min-width:116px}
+.sheet-actions .btn{padding:0 14px;font-size:19px;min-width:0}
+.sheet-actions .ghost{flex:none;min-width:108px}
 .sheet-actions .primary{flex:1}
 
 #toast{position:fixed;left:50%;bottom:76px;transform:translate(-50%,160px);background:var(--ink);color:var(--bg);font-weight:600;padding:12px 18px;border-radius:12px;transition:transform .25s;max-width:calc(100vw - 24px);z-index:10}
@@ -299,8 +300,47 @@ dialog input{background:var(--bg) !important}
 [lang=ar] .btn{font-size:18px}
 [lang=ar] .nb{font-size:16px}
 
+/* notes à virgule */
+.slider>div{align-items:center}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper output{min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.stepper button{width:36px;height:36px;padding:0;border-radius:50%;border:1.5px solid var(--line);background:none;color:var(--ink);font:600 20px/1 var(--body);cursor:pointer;touch-action:manipulation}
+.stepper button:hover{border-color:var(--soft)}
+
+/* note bloquée */
+.lock{width:14px;height:14px;fill:currentColor;flex:none}
+.nb.locked,.nb.locked:hover{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 9px;font-size:16px;color:var(--soft);border-color:var(--line);cursor:not-allowed}
+.lockinfo{display:flex;align-items:flex-start;gap:8px;font-size:14px;color:var(--soft)}
+.lockinfo .lock{margin-top:3px}
+
+/* tenues */
+.kitdot{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45);flex:none}
+.kits{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;border:0;min-width:0}
+.kits legend{padding:0;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--soft)}
+.kithead{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0;background:none;border:0;color:var(--ink);font:700 22px/1 var(--display);text-transform:uppercase;letter-spacing:.5px;cursor:pointer;text-align:start}
+.kitsum{display:flex;flex:1;gap:4px}
+.chev{color:var(--soft)}
+.kitrow{display:flex;flex-wrap:wrap;gap:8px}
+.kit{position:relative;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink);font:500 15px var(--body);cursor:pointer}
+.kit[aria-pressed=true],.kit:has(input:checked){border-color:var(--lime);background:var(--me)}
+.kit input{position:absolute;opacity:0;pointer-events:none}
+.kit:focus-within{outline:2px solid var(--lime);outline-offset:2px}
+.kitline{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:15px}
+.kitline strong{font-weight:600}
+.kittag{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink)}
+.kittag.inline{display:inline-flex;margin-inline-end:6px}
+.kittag .kitdot{width:12px;height:12px}
+.pitch.kitted .pl svg,.pitch.kitted .pl.gk svg{fill:var(--kit);stroke:var(--kit-line)}
+
+/* homme du match */
+.hrow h2 .motm{flex-basis:100%;font:500 13px/1.3 var(--body);text-transform:none;letter-spacing:0;color:var(--lime)}
+.motm strong{color:var(--ink)}
+.pc-motm{text-align:center;font-size:13px;font-weight:600;color:var(--lime)}
+.field select{width:100%;height:54px;padding:0 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:400 17px var(--body)}
+
 /* bureau */
 @media (min-width:900px){
+  .stepper button{width:30px;height:30px}
   h1{font-size:44px}
   .m{display:none}
   .d{display:inline}
@@ -368,7 +408,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798148767","./backend.js":"./backend.js?v=1798148767","./balance.js":"./balance.js?v=1798148767","./i18n.js":"./i18n.js?v=1798148767","./schedule.js":"./schedule.js?v=1798148767","./dua.js":"./dua.js?v=1798148767","./config.js":"./config.js?v=1798148767"}}</script>
-<script type="module" src="./app.js?v=1798148767"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798200127","./backend.js":"./backend.js?v=1798200127","./balance.js":"./balance.js?v=1798200127","./i18n.js":"./i18n.js?v=1798200127","./schedule.js":"./schedule.js?v=1798200127","./dua.js":"./dua.js?v=1798200127","./config.js":"./config.js?v=1798200127"}}</script>
+<script type="module" src="./app.js?v=1798200127"></script>
 </body>
 </html>

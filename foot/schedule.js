@@ -6,6 +6,7 @@ export const SLOTS = [
   { day: 6, hour: 20, openBefore: 46 }, // samedi
 ];
 export const MAX_PLAYERS = 10;
+export const MATCH_MS = 3600e3; // durée d'un match : ensuite ses inscrits peuvent de nouveau être notés
 const H = 3600e3, DAY = 24 * H;
 
 // Depuis le 20 septembre 2026, le Maroc est à l'heure GMT toute l'année : l'heure au Maroc est l'heure UTC.
@@ -28,5 +29,9 @@ export function slotsAround(wall, back, ahead) {
 export const nextSlot = (wall) => slotsAround(wall, 0, 8).find((s) => s.kickoff > wall);
 export const pastSlots = (wall, days = 4) => slotsAround(wall, days, 0).filter((s) => s.kickoff <= wall);
 
-// Prochain moment où l'écran du vote change : ouverture du vote ou coup d'envoi
-export const nextChange = (wall) => { const s = nextSlot(wall); return wall < s.open ? s.open : s.kickoff; };
+// Prochain moment où l'écran change : ouverture du vote, coup d'envoi ou fin du match
+export const nextChange = (wall) => {
+  const s = nextSlot(wall);
+  const ends = pastSlots(wall, 1).map((p) => p.kickoff + MATCH_MS).filter((end) => end > wall);
+  return Math.min(wall < s.open ? s.open : s.kickoff, ...ends);
+};

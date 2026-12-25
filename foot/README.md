@@ -9,6 +9,9 @@ Les comptes et les données sont dans Firebase (offre gratuite).
 
 - Chaque joueur s'inscrit puis se connecte.
 - Il note chaque autre joueur de 1 à 10 sur 4 postes (gardien, défense, milieu, attaque) et 3 qualités (tir, passe, condition physique). Il ne peut pas se noter lui-même.
+- Les notes acceptent une décimale (6,5). La note des inscrits à un match est bloquée jusqu'à une heure après le coup d'envoi, ou jusqu'à la saisie du résultat (blocage fait par l'application, pas par les règles Firestore).
+- Chaque joueur coche les couleurs de tenue qu'il possède ; l'application en choisit une par équipe.
+- Après le match, l'admin saisit le résultat et l'homme du match (Historique > Résultat).
 - La note d'un joueur = moyenne des notes reçues par poste, puis moyenne des 4 postes.
 - L'admin crée un match, coche 10 joueurs, et l'application propose les 2 équipes de 5 les plus proches en niveau (les 126 partages possibles sont comparés). Un joueur encore jamais noté compte pour 5/10.
 
@@ -16,6 +19,7 @@ Les comptes et les données sont dans Firebase (offre gratuite).
 
 - Matchs le mercredi et le samedi à 20h (heure du Maroc). Le vote ouvre le lundi à 22h pour le mercredi, le jeudi à 22h pour le samedi (réglage dans `schedule.js`).
 - Les 10 premiers inscrits jouent, les suivants sont en liste d'attente ; les équipes sont formées dès qu'il y a 10 inscrits.
+- Avant le coup d'envoi, l'admin peut annuler l'enregistrement d'un match : le vote et les équipes redeviennent actifs.
 - À l'heure du match, la tâche GitHub `tools/admin-job` enregistre les équipes dans l'historique.
 
 Avant chaque mise en ligne, lancer `./bump.sh` à la racine pour que tous les appareils rechargent les fichiers.

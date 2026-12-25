@@ -1,7 +1,7 @@
 import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
-import { CATS, POSITIONS, SKILLS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup } from "./balance.js";
-import { wallNow, nextSlot, nextChange, pastSlots, MAX_PLAYERS } from "./schedule.js";
+import { CATS, POSITIONS, SKILLS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup, noteOf, KIT_COLORS, colorTeams } from "./balance.js";
+import { wallNow, nextSlot, nextChange, pastSlots, MAX_PLAYERS, MATCH_MS } from "./schedule.js";
 import { loadDua } from "./dua.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
 
@@ -24,6 +24,7 @@ const state = {
   form: { first: "", last: "", email: "" },
   search: { players: "", picks: "" }, editMatch: null, pwRequests: [],
   votes: [], voteDate: null, matchMode: "vote", playersMode: "cards",
+  kitsOpen: undefined, // bloc « Mes tenues » : ouvert tant que rien n'est coché
   rate: null, // panneau de notation desktop : { uid, gk, def, mid, att }
   draft: null, // { date, selected:Set, teams:{a,b}|null, variant }
 };
@@ -42,6 +43,30 @@ const isAdmin = () =>
 const nameOf = (p) => state.users.find((u) => u.id === p.uid)?.name || p.name;
 const pwReq = (uid) => state.pwRequests.find((r) => r.id === uid);
 const myRating = (uid) => state.ratings.find((r) => r.rater === state.me.uid && r.target === uid);
+const kitsOf = (uid) => (state.users.find((u) => u.id === uid)?.kits || []).filter((c) => KIT_COLORS[c]);
+const dot = (c) => `<i class="kitdot" style="--c:${KIT_COLORS[c]}" aria-hidden="true"></i>`;
+const LOCK = `<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z"/></svg>`;
+
+// Les inscrits d'un match (vote ouvert ou match en cours) ne peuvent pas être re-notés avant la fin du match
+function lockedPlayers() {
+  const wall = wallNow(), ids = new Set();
+  if (wall >= nextSlot(wall).open) {
+    const known = new Set(state.users.map((u) => u.id));
+    for (const v of state.votes.filter((v) => known.has(v.uid)).sort(voteOrder).slice(0, MAX_PLAYERS)) ids.add(v.uid);
+  }
+  for (const slot of pastSlots(wall, 1)) {
+    if (wall >= slot.kickoff + MATCH_MS) continue;
+    const m = state.matches.find((x) => x.id === `vote-${slot.date}` && !x.deleted);
+    if (m && !hasScore(m)) for (const p of [...m.teamA.players, ...m.teamB.players]) ids.add(p.uid);
+  }
+  return ids;
+}
+
+function rateButton(uid, locked) {
+  if (locked.has(uid)) return `<button class="nb ghost locked" data-action="rate" data-uid="${uid}" aria-disabled="true">${LOCK}${T("locked_btn")}</button>`;
+  const mine = myRating(uid);
+  return `<button class="nb ${mine ? "ghost" : ""}" data-action="rate" data-uid="${uid}">${mine ? T("edit") : T("rate")}</button>`;
+}
 
 /* ---------- rendu ---------- */
 
@@ -176,9 +201,11 @@ function appView() {
 const hasScore = (m) => typeof m.scoreA === "number" && typeof m.scoreB === "number";
 function records() {
   const map = new Map();
-  const get = (uid) => map.get(uid) || map.set(uid, { played: 0, won: 0, draw: 0, lost: 0 }).get(uid);
+  const get = (uid) => map.get(uid) || map.set(uid, { played: 0, won: 0, draw: 0, lost: 0, motm: 0 }).get(uid);
   for (const m of state.matches) {
-    if (m.deleted || !hasScore(m)) continue;
+    if (m.deleted) continue;
+    if (m.motm) get(m.motm).motm++;
+    if (!hasScore(m)) continue;
     for (const [team, mine, other] of [[m.teamA, m.scoreA, m.scoreB], [m.teamB, m.scoreB, m.scoreA]])
       for (const p of team.players) { const r = get(p.uid); r.played++; if (mine > other) r.won++; else if (mine < other) r.lost++; else r.draw++; }
   }
@@ -186,7 +213,7 @@ function records() {
 }
 const recLine = (uid) => {
   const r = records().get(uid) || { played: 0, won: 0, draw: 0, lost: 0 };
-  return `<div class="pc-rec">${["played", "won", "draw", "lost"].map((k) => `<div class="${k}"><b>${r[k]}</b><span>${T("rec_" + k)}</span></div>`).join("")}</div>`;
+  return `<div class="pc-rec">${["played", "won", "draw", "lost"].map((k) => `<div class="${k}"><b>${r[k]}</b><span>${T("rec_" + k)}</span></div>`).join("")}</div>${r.motm ? `<div class="pc-motm">★ ${T("motm_count", { n: r.motm })}</div>` : ""}`;
 };
 
 // total des points d'un joueur : somme de ses 7 moyennes
@@ -207,17 +234,15 @@ function cardBody(p) {
     <div class="pc-stats">${CATS.map((c) => `<div><b>${fmt(p[c])}</b><span>${T(c + "_s")}</span></div>`).join("")}</div>`;
 }
 
-function cardsGrid(list) {
+function cardsGrid(list, locked) {
   return `
   <ul class="cards" data-list="players">
     ${list.map((p) => {
       const self = p.uid === state.me.uid;
-      const mine = !self && myRating(p.uid);
       return `
       <li class="pcard mini ${self ? "self" : ""}" data-name="${esc(p.name.toLowerCase())}">
         <button class="pc-open" data-action="card" data-uid="${p.uid}" aria-label="${T("see_card")} : ${esc(p.name)}">${cardBody(p)}</button>
-        ${self ? `<span class="pc-me">${T("me_cap")}</span>`
-               : `<button class="nb ${mine ? "ghost" : ""}" data-action="rate" data-uid="${p.uid}">${mine ? T("edit") : T("rate")}</button>`}
+        ${self ? `<span class="pc-me">${T("me_cap")}</span>` : rateButton(p.uid, locked)}
       </li>`;
     }).join("")}
   </ul>`;
@@ -228,7 +253,8 @@ function playersView(st) {
   const others = list.filter((p) => p.uid !== state.me.uid);
   const done = others.filter((p) => myRating(p.uid)).length;
   let rank = 0;
-  const panel = ratePanel(list);
+  const locked = lockedPlayers();
+  const panel = ratePanel(list, locked);
   return `
   <div class="players-layout">
   <div class="players-main">
@@ -237,15 +263,15 @@ function playersView(st) {
     <p class="sub">${T("players_sub")}${others.length ? ` · ${T("progress", { n: done, total: others.length })}` : ""}</p>
   </div>
   ${others.length ? "" : `<p class="sub">${T("first_player")}</p>`}
+  ${others.some((p) => locked.has(p.uid)) ? `<p class="lockinfo">${LOCK}<span>${T("locked_info")}</span></p>` : ""}
   ${searchBox("players")}
   <p class="sub" data-none="players" hidden>${T("no_result")}</p>
   <div class="seg">${["cards", "list"].map((m) => `<button data-action="players-mode" data-mode="${m}" aria-pressed="${state.playersMode === m}">${T("view_" + m)}</button>`).join("")}</div>
-  ${state.playersMode === "cards" ? cardsGrid(list) : `
+  ${state.playersMode === "cards" ? cardsGrid(list, locked) : `
   <ul class="list players" data-list="players">
     <li class="prow phead" aria-hidden="true"><span>#</span><span>${T("col_player")}</span><span class="num">${T("col_global")}</span>${CATS.map((c) => `<span class="num cell" title="${T(c)}">${T(c + "_s")}</span>`).join("")}<span class="num cell">${T("col_count")}</span><span></span></li>
     ${list.map((p) => {
       const self = p.uid === state.me.uid;
-      const mine = !self && myRating(p.uid);
       const none = !p.count;
       return `
       <li class="prow ${self ? "self" : ""} ${state.rate?.uid === p.uid ? "sel" : ""}" data-name="${esc(p.name.toLowerCase())}">
@@ -256,7 +282,7 @@ function playersView(st) {
         <span class="cell num soft">${p.count}</span>
         <span class="act">${self
           ? `<span class="moi m">${T("me_cap")}</span><span class="moi d">${T("cant_self")}</span>`
-          : `<button class="nb ${mine ? "ghost" : ""}" data-action="rate" data-uid="${p.uid}">${mine ? T("edit") : T("rate")}</button>`}</span>
+          : rateButton(p.uid, locked)}</span>
         <span class="detail">${none ? T("not_rated_cap") : `${CATS.map((c) => `${T(c + "_s")} ${fmt(p[c])}`).join(" · ")} · ${T("count", { n: p.count })}`}${self ? ` · ${T("cant_self_low")}` : ""}</span>
         ${isAdmin() && pwReq(p.uid) ? `<span class="detail pw ${pwReq(p.uid).error ? "bad" : ""}">${T(pwReq(p.uid).error ? "pw_failed" : "pw_pending")}</span>` : ""}
         ${isAdmin() ? `<span class="adm">
@@ -287,8 +313,10 @@ const SHIRT = `<svg viewBox="0 0 40 36" aria-hidden="true"><path d="M13 2 L3 8 L
 const ROW_Y = { att: 14, mid: 37, def: 60, gk: 84 };
 function pitch(team, side) {
   const rows = lineup(team);
+  const hex = KIT_COLORS[team.color];
+  const line = ["black", "blue", "green"].includes(team.color) ? "rgba(255,255,255,.8)" : "rgba(0,0,0,.35)";
   return `
-  <div class="pitch ${side}" role="img" aria-label="${T("lineup")}">
+  <div class="pitch ${side} ${hex ? "kitted" : ""}" ${hex ? `style="--kit:${hex};--kit-line:${line}"` : ""} role="img" aria-label="${T("lineup")}">
     <svg class="lines" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true">
       <rect x="2" y="2" width="96" height="116"/><path d="M36 2 A14 12 0 0 0 64 2"/>
       <rect x="24" y="96" width="52" height="22"/><rect x="38" y="109" width="24" height="9"/><path d="M40 96 A10 8 0 0 1 60 96"/>
@@ -305,6 +333,7 @@ function teamCard(title, team, side = "a") {
   return `
   <section class="team">
     <div class="team-head"><h2>${title}</h2>${teamNums(team.players)}</div>
+    ${KIT_COLORS[team.color] ? `<div class="kitline">${dot(team.color)}<span>${T("kit_label")} : <strong>${T("kit_" + team.color)}</strong></span><span class="soft">${T("kit_has", { n: team.players.filter((p) => kitsOf(p.uid).includes(team.color)).length, total: team.players.length })}</span></div>` : ""}
     <ul>${team.players.map((p, i) => `<li style="--i:${i}"><span>${esc(nameOf(p))}</span><span class="soft">${fmt(p.overall)}</span></li>`).join("")}</ul>
     ${pitch(team, side)}
     ${team.gkOrder
@@ -327,6 +356,9 @@ function historyView() {
     <div class="title"><h1>${T("history")}</h1></div>
     <div class="empty"><h2>${T("no_match")}</h2><p>${T("no_match_text")}</p></div>${trash}`;
   const names = (t) => t.players.map((p) => esc(nameOf(p))).join(", ");
+  const kitTag = (t) => (KIT_COLORS[t.color] ? `<span class="kittag">${dot(t.color)}${T("kit_" + t.color)}</span>` : "");
+  const motm = (m) => [...m.teamA.players, ...m.teamB.players].find((p) => p.uid === m.motm);
+  const upcoming = (m) => !hasScore(m) && (m.id.startsWith("vote-") ? m.id === `vote-${nextSlot(wallNow()).date}` : m.date >= today());
   const won = (m, k) => (hasScore(m) && m["score" + k] > m["score" + (k === "A" ? "B" : "A")] ? "win" : "");
   const wonTag = (m, k) => (won(m, k) ? ` <em class="wtag">${T("winner")}</em>` : "");
   const gkLine = (t) => (t.gkOrder ? `<span class="gkline">${T("gk_short")} ${gkNames(t).map(esc).join(getLang() === "ar" ? " ← " : " → ")}</span>` : "");
@@ -334,13 +366,16 @@ function historyView() {
   <div class="title"><h1>${T("history")}</h1></div>
   <div class="list hist">
     <div class="hrow hhead" aria-hidden="true"><span>${T("col_date")}</span><span>${T("team_a")}</span><span>${T("team_b")}</span><span></span></div>
-    ${list.map((m) => `
+    ${list.map((m) => {
+      // match pas encore joué : les couleurs suivent les tenues cochées aujourd'hui
+      const kit = upcoming(m) ? colorTeams(m, stats()) : m;
+      return `
     <article class="hrow">
-      <h2>${esc(frDate(m.date))}${hasScore(m) ? `<span class="score" dir="ltr">${m.scoreA} – ${m.scoreB}</span>` : `<span class="score none">${T("result_none")}</span>`}</h2>
-      <p class="${won(m, "A")}"><strong>${T("team_a")}</strong>${wonTag(m, "A")} <span class="soft">· ${fmt(m.teamA.avg)}</span><br>${names(m.teamA)}${gkLine(m.teamA)}</p>
-      <p class="${won(m, "B")}"><strong>${T("team_b")}</strong>${wonTag(m, "B")} <span class="soft">· ${fmt(m.teamB.avg)}</span><br>${names(m.teamB)}${gkLine(m.teamB)}</p>
-      <span class="hact">${isAdmin() ? `<button class="link" data-action="score-match" data-id="${m.id}">${T("result")}</button><button class="link" data-action="edit-match" data-id="${m.id}">${T("modify")}</button><button class="link danger" data-action="del-match" data-id="${m.id}">${T("delete")}</button>` : ""}</span>
-    </article>`).join("")}
+      <h2>${esc(frDate(m.date))}${hasScore(m) ? `<span class="score" dir="ltr">${m.scoreA} – ${m.scoreB}</span>` : `<span class="score none">${T("result_none")}</span>`}${motm(m) ? `<span class="motm">★ ${T("motm")} : <strong>${esc(nameOf(motm(m)))}</strong></span>` : ""}</h2>
+      <p class="${won(m, "A")}"><strong>${T("team_a")}</strong>${wonTag(m, "A")} <span class="soft">· ${fmt(m.teamA.avg)}</span><br>${kitTag(kit.teamA)}${names(m.teamA)}${gkLine(m.teamA)}</p>
+      <p class="${won(m, "B")}"><strong>${T("team_b")}</strong>${wonTag(m, "B")} <span class="soft">· ${fmt(m.teamB.avg)}</span><br>${kitTag(kit.teamB)}${names(m.teamB)}${gkLine(m.teamB)}</p>
+      <span class="hact">${isAdmin() ? `${upcoming(m) ? `<button class="link" data-action="unsave" data-id="${m.id}">${T("unsave")}</button>` : ""}<button class="link" data-action="score-match" data-id="${m.id}">${T("result")}</button><button class="link" data-action="edit-match" data-id="${m.id}">${T("modify")}</button><button class="link danger" data-action="del-match" data-id="${m.id}">${T("delete")}</button>` : ""}</span>
+    </article>`; }).join("")}
   </div>${trash}`;
 }
 
@@ -350,13 +385,25 @@ const wallHour = (ms) => new Date(ms).getUTCHours();
 // Ordre d'arrivée fixé par l'heure du serveur ; un vote pas encore confirmé passe après les confirmés
 const voteOrder = (a, b) => !!a.pending - !!b.pending || a.at - b.at || a.uid.localeCompare(b.uid);
 
+// Couleurs de tenue que le joueur possède : l'appli choisit la couleur de chaque équipe d'après elles
+function myKitsBlock() {
+  const mine = kitsOf(state.me.uid);
+  const open = state.kitsOpen ?? !mine.length;
+  return `
+  <section class="kits">
+    <button type="button" class="kithead" data-action="kits-toggle" aria-expanded="${open}"><span>${T("kits_title")}</span><span class="kitsum">${mine.map(dot).join("")}</span><span class="chev" aria-hidden="true">${open ? "▴" : "▾"}</span></button>
+    ${open ? `<p class="sub">${T("kits_hint")}</p>
+    <div class="kitrow">${Object.keys(KIT_COLORS).map((c) => `<button type="button" class="kit" data-action="kit" data-c="${c}" aria-pressed="${mine.includes(c)}">${dot(c)}${T("kit_" + c)}</button>`).join("")}</div>` : ""}
+  </section>`;
+}
+
 // Vote du prochain match : les 10 premiers inscrits jouent, les suivants attendent
 function voteView(st) {
   const wall = wallNow();
   const slot = nextSlot(wall);
   const head = `<div class="title"><h1>${T("next_match")}</h1><p class="sub date">${T("at_hour", { date: wallDate(slot.kickoff), hour: wallHour(slot.kickoff) })}</p></div>`;
   if (wall < slot.open) return `${head}
-    <div class="empty small"><h2>${T("vote_closed_title")}</h2><p>${T("vote_opens", { date: wallDate(slot.open), hour: wallHour(slot.open) })}</p></div>`;
+    <div class="empty small"><h2>${T("vote_closed_title")}</h2><p>${T("vote_opens", { date: wallDate(slot.open), hour: wallHour(slot.open) })}</p></div>${myKitsBlock()}`;
   const voters = state.votes.filter((v) => st.has(v.uid)).sort(voteOrder);
   const ins = voters.slice(0, MAX_PLAYERS), wait = voters.slice(MAX_PLAYERS);
   const mine = voters.findIndex((v) => v.uid === state.me.uid);
@@ -369,8 +416,12 @@ function voteView(st) {
   const anim = Date.now() < (state.teamAnimUntil || 0) ? "changed" : "";
   const savedMatch = state.matches.find((m) => m.id === `vote-${slot.date}` && !m.deleted);
   const saved = !!savedMatch;
-  // une fois enregistré, on affiche le match enregistré (équipes figées + ordre des gardiens)
-  const shown = full && savedMatch ? savedMatch : teams;
+  // les inscrits ne sont plus ceux du match enregistré (désistement, remplacement) : l'admin doit le savoir
+  const insIds = new Set(ins.map((v) => v.uid));
+  const savedIds = saved ? [...savedMatch.teamA.players, ...savedMatch.teamB.players].map((p) => p.uid) : [];
+  const stale = saved && (savedIds.length !== ins.length || savedIds.some((id) => !insIds.has(id)));
+  // une fois enregistré, on affiche le match enregistré (équipes figées + ordre des gardiens), tant qu'il est à jour
+  const shown = full && saved && !stale ? colorTeams(savedMatch, st) : teams;
   const row = (v, i) => `<li><span class="rank">${i + 1}</span><span class="vname">${esc(st.get(v.uid).name)}${v.uid === state.me.uid ? ` <em class="me">· ${T("me")}</em>` : ""}</span><span class="vnote">${fmt(st.get(v.uid).overall)}</span>${isAdmin() && v.uid !== state.me.uid ? `<button class="link danger" data-action="vote-remove" data-uid="${v.uid}">${T("remove")}</button>` : ""}</li>`;
   return `${head}
   <div class="vote-layout">
@@ -381,6 +432,7 @@ function voteView(st) {
                    : `<button class="btn ghost" data-action="unvote" ${state.busy ? "disabled" : ""}>${T("i_quit")}</button>`}
         <p class="hint">${mine < 0 ? T("my_out") : voters[mine].pending ? T("my_sending") : mine < MAX_PLAYERS ? T("my_in", { n: mine + 1 }) : T("my_wait", { n: mine - MAX_PLAYERS + 1 })}</p>
       </div>
+      ${myKitsBlock()}
       <h2 class="h3">${T("registered")}</h2>
       ${ins.length ? `<ol class="list vlist">${ins.map(row).join("")}</ol>` : `<p class="sub">${T("my_out")}</p>`}
       <h2 class="h3">${T("waiting")}</h2>
@@ -389,8 +441,12 @@ function voteView(st) {
     <section class="proposal">
       <div class="title"><h2 class="h3">${T("teams_live")}</h2><p class="sub">${full ? T("teams_live_sub") : teams ? T("teams_temp", { n: MAX_PLAYERS - ins.length }) : T("teams_wait")}</p></div>
       ${shown ? `<div class="teams ${anim}">${teamCard(T("team_a"), shown.teamA)}${teamCard(T("team_b"), shown.teamB, "b")}</div>` : ""}
-      ${full && saved ? `<p class="sub">${T("saved_history")}</p>` : ""}
-      ${full && isAdmin() ? `<div class="cta row"><button class="btn ${saved ? "ghost" : "primary"}" data-action="vote-save" data-date="${slot.date}">${T("save_history")}</button></div>` : ""}
+      ${saved && !stale ? `<p class="sub">${T("saved_history")}</p>` : ""}
+      ${stale && isAdmin() ? `<p class="alert" role="alert">${T("saved_stale")}</p>` : ""}
+      ${isAdmin() && (full || saved) ? `<div class="cta row">
+        ${full && (!saved || stale) ? `<button class="btn primary" data-action="vote-save" data-date="${slot.date}">${T("save_history")}</button>` : ""}
+        ${saved ? `<button class="btn ghost" data-action="unsave" data-id="${savedMatch.id}">${T("unsave")}</button>` : ""}
+      </div>` : ""}
     </section>
   </div>`;
 }
@@ -406,6 +462,7 @@ function manualView(st) {
   const d = state.draft;
   const list = [...st.values()].sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || a.name.localeCompare(b.name));
   const n = d.selected.size, left = 10 - n;
+  if (d.teams) d.teams = colorTeams(d.teams, st);
   return `
   <div class="match-layout ${d.teams ? "has-teams" : ""}">
     <section class="select">
@@ -466,8 +523,9 @@ function rateForm(uid, values, tag) {
       <p class="grp">${T(title)}</p>
       ${cats.map((c) => `
       <div class="slider">
-        <div><label for="note-${tag}-${c}">${T(c)}</label><output>${values[c]}</output></div>
-        <input id="note-${tag}-${c}" class="rg" type="range" name="${c}" min="1" max="10" step="1" value="${values[c]}">
+        <div><label for="note-${tag}-${c}">${T(c)}</label>
+          <span class="stepper" dir="ltr"><button type="button" data-action="note-step" data-d="-0.1" aria-label="${T(c)} ${T("note_less")}">−</button><output>${fmt(values[c])}</output><button type="button" data-action="note-step" data-d="0.1" aria-label="${T(c)} ${T("note_more")}">+</button></span></div>
+        <input id="note-${tag}-${c}" class="rg" type="range" name="${c}" min="1" max="10" step="0.1" value="${values[c]}">
       </div>`).join("")}`).join("")}
     </div>
     <div class="total" aria-live="polite"><div>${T("global")}</div><div class="big" dir="ltr"><b data-total></b><span> /10</span></div></div>
@@ -480,22 +538,28 @@ function rateForm(uid, values, tag) {
 
 const savedNotes = (uid) => {
   const mine = myRating(uid);
-  return Object.fromEntries(CATS.map((c) => [c, mine?.[c] ?? 5]));
+  return Object.fromEntries(CATS.map((c) => [c, noteOf(mine, c) ?? 5]));
 };
 
 // Desktop : le joueur affiché dans le panneau de droite (par défaut le premier pas encore noté)
-function ratePanel(list) {
+function ratePanel(list, locked) {
   const others = list.filter((p) => p.uid !== state.me.uid);
   if (!others.length) return "";
-  if (!state.rate || !others.some((p) => p.uid === state.rate.uid)) {
-    const next = others.find((p) => !myRating(p.uid)) || others[0];
-    state.rate = { uid: next.uid, ...savedNotes(next.uid) };
-  }
+  const blocked = `<aside class="rate-panel"><p class="lockinfo">${LOCK}<span>${T("rate_locked")}</span></p></aside>`;
+  // auto = joueur proposé par l'application : revu quand les données arrivent, tant qu'on n'a rien touché
+  const free = others.filter((p) => !locked.has(p.uid));
+  let cur = state.rate && others.find((p) => p.uid === state.rate.uid);
+  if (cur && state.rate.auto && (locked.has(cur.uid) || (myRating(cur.uid) && free.some((p) => !myRating(p.uid))))) cur = null;
+  if (!cur) cur = free.find((p) => !myRating(p.uid)) || free[0];
+  if (!cur) { state.rate = null; return blocked; }
+  if (state.rate?.uid !== cur.uid || state.rate.auto) state.rate = { uid: cur.uid, ...savedNotes(cur.uid), auto: true };
+  if (locked.has(cur.uid)) return blocked;
   return `<aside class="rate-panel">${rateForm(state.rate.uid, state.rate, "h2")}</aside>`;
 }
 
 function openRate(uid) {
   if (!state.users.some((u) => u.id === uid) || uid === state.me.uid) return;
+  if (lockedPlayers().has(uid)) { toast(T("rate_locked")); return "norender"; }
   if (desktop()) { state.rate = { uid, ...savedNotes(uid) }; return; }
   dialog.innerHTML = rateForm(uid, savedNotes(uid), "h1");
   updateTotal();
@@ -526,7 +590,7 @@ function updateTotal() {
   document.querySelectorAll("form[data-form=rate]").forEach((form) => {
     const inputs = [...form.querySelectorAll("input[type=range]")];
     inputs.forEach((i) => {
-      i.closest(".slider").querySelector("output").textContent = i.value;
+      i.closest(".slider").querySelector("output").textContent = fmt(+i.value);
       const pct = Math.round(((i.value - 1) / 9) * 100) + "%";
       i.style.background = `linear-gradient(to ${getLang() === "ar" ? "left" : "right"}, var(--lime) ${pct}, var(--line) ${pct})`;
     });
@@ -566,6 +630,7 @@ const ACTIONS = {
     if (!p) return;
     const best = bestPos(p);
     const self = p.uid === state.me.uid;
+    const locked = !self && lockedPlayers().has(p.uid);
     dialog.innerHTML = `
     <form method="dialog" class="cardbox">
       <div class="pcard">
@@ -585,9 +650,10 @@ const ACTIONS = {
         ${self ? "" : `<button type="button" class="link" data-action="reset-user" data-uid="${p.uid}">${T("reset_user")}</button>
         <button type="button" class="link danger" data-action="adm-delete" data-uid="${p.uid}">${T("adm_delete")}</button>`}
       </div>` : ""}
+      ${locked ? `<p class="lockinfo">${LOCK}<span>${T("rate_locked")}</span></p>` : ""}
       <div class="sheet-actions">
-        <button type="button" class="btn ghost ${self ? "wide" : ""}" data-action="close-rate">${T("close")}</button>
-        ${self ? "" : `<button type="button" class="btn primary" data-action="card-rate" data-uid="${p.uid}">${myRating(p.uid) ? T("edit") : T("rate")}</button>`}
+        <button type="button" class="btn ghost ${self || locked ? "wide" : ""}" data-action="close-rate">${T("close")}</button>
+        ${self || locked ? "" : `<button type="button" class="btn primary" data-action="card-rate" data-uid="${p.uid}">${myRating(p.uid) ? T("edit") : T("rate")}</button>`}
       </div>
     </form>`;
     showDialog();
@@ -601,13 +667,18 @@ const ACTIONS = {
     if (!p || !isAdmin()) return;
     const email = state.emails.find((e) => e.id === uid)?.email;
     const got = state.ratings.filter((r) => r.target === uid && r.rater !== uid)
-      .map((r) => ({ ...r, from: state.users.find((u) => u.id === r.rater)?.name || "?", overall: (() => { const v = CATS.map((c) => r[c]).filter((x) => typeof x === "number"); return v.reduce((t, x) => t + x, 0) / v.length; })() }))
+      .map((r) => {
+        const v = CATS.map((c) => noteOf(r, c)).filter((x) => typeof x === "number");
+        const cells = CATS.map((c) => { const n = noteOf(r, c); return [c, n == null || Number.isInteger(n) ? n : fmt(n)]; });
+        return { ...Object.fromEntries(cells), from: state.users.find((u) => u.id === r.rater)?.name || "?", overall: v.reduce((t, x) => t + x, 0) / v.length };
+      })
       .sort((a, b) => a.from.localeCompare(b.from));
     const line = (label, v, cls = "") => `<div class="irow ${cls}"><span>${label}</span>${CATS.map((c) => `<span class="num">${v[c] ?? "–"}</span>`).join("")}<span class="num b">${v.overall}</span></div>`;
     dialog.innerHTML = `
     <form method="dialog" class="info">
       <h1 class="rate-title">${esc(p.name)}</h1>
       <p class="sub">${T("info_email")} : <span dir="ltr" class="${email ? "ink" : ""}">${email ? esc(email) : T("info_email_unknown")}</span></p>
+      ${kitsOf(uid).length ? `<p class="sub">${T("kits_label")} : ${kitsOf(uid).map((c) => `<span class="kittag inline">${dot(c)}${T("kit_" + c)}</span>`).join(" ")}</p>` : ""}
       <h2 class="h3">${T("info_received")} <span class="soft">(${got.length})</span></h2>
       ${got.length ? `<div class="itable">
         ${line(T("info_from"), { ...Object.fromEntries(CATS.map((c) => [c, T(c + "_s")])), overall: T("col_global") }, "ihead")}
@@ -629,6 +700,10 @@ const ACTIONS = {
     <form method="dialog" data-form="profile" data-uid="${uid}">
       <h1 class="rate-title">${uid === state.me.uid ? T("edit_name") : T("adm_edit_title")}</h1>
       ${nameFields(i < 0 ? name : name.slice(0, i), i < 0 ? "" : name.slice(i + 1))}
+      <input type="hidden" name="haskits" value="1">
+      <fieldset class="kits"><legend>${uid === state.me.uid ? T("kits_title") : T("kits_label")}</legend>
+        <div class="kitrow">${Object.keys(KIT_COLORS).map((c) => `<label class="kit"><input type="checkbox" name="kits" value="${c}" ${kitsOf(uid).includes(c) ? "checked" : ""}>${dot(c)}${T("kit_" + c)}</label>`).join("")}</div>
+      </fieldset>
       <div class="sheet-actions">
         <button type="button" class="btn ghost" data-action="close-rate">${T("cancel")}</button>
         <button class="btn primary" value="ok">${T("save")}</button>
@@ -646,6 +721,20 @@ const ACTIONS = {
   },
   "match-mode": (el) => { state.matchMode = el.dataset.mode; },
   "players-mode": (el) => { state.playersMode = el.dataset.mode; },
+  // − et + : réglage d'une note au dixième
+  "note-step"(el) {
+    const input = el.closest(".slider").querySelector("input");
+    input.value = Math.round((+input.value + +el.dataset.d) * 10) / 10;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return "norender";
+  },
+  "kits-toggle": () => { state.kitsOpen = !(state.kitsOpen ?? !kitsOf(state.me.uid).length); },
+  kit(el) {
+    const mine = kitsOf(state.me.uid), c = el.dataset.c;
+    state.kitsOpen = true;
+    be.saveKits(state.me.uid, mine.includes(c) ? mine.filter((k) => k !== c) : [...mine, c])
+      .catch((e) => { console.error(e); toast(errorText(e)); });
+  },
   async vote() {
     try { await be.vote(state.voteDate, state.me.uid); }
     catch (e) { if (e?.code !== "permission-denied") throw e; toast(T("vote_refused")); }
@@ -660,6 +749,26 @@ const ACTIONS = {
     toast(T("match_saved"));
   },
   "draft-back": () => { state.draft.teams = null; },
+  // Annule l'enregistrement d'un match pas encore joué : il redevient actif et modifiable
+  async unsave(el) {
+    const m = state.matches.find((x) => x.id === el.dataset.id);
+    if (!m || !isAdmin()) return;
+    if (m.id.startsWith("vote-")) {
+      // effacé pour de bon (et non masqué) : il sera de nouveau enregistré tout seul à l'heure du match
+      await be.deleteMatch(m.id);
+      state.matchMode = "vote";
+    } else {
+      // match manuel : on le reprend en brouillon ; l'ancien reste dans les « Matchs supprimés »
+      const known = new Set(state.users.map((u) => u.id));
+      const selected = new Set([...m.teamA.players, ...m.teamB.players].map((p) => p.uid).filter((id) => known.has(id)));
+      const open = ({ gkOrder, ...team }) => team; // l'ordre des gardiens sera tiré au nouvel enregistrement
+      state.draft = { date: m.date, selected, teams: selected.size === 10 ? { teamA: open(m.teamA), teamB: open(m.teamB) } : null, variant: 0 };
+      await be.updateMatch(m.id, { deleted: true });
+      state.matchMode = "manual";
+    }
+    state.tab = "match";
+    toast(T("unsaved"));
+  },
   "make-teams": () => { state.draft.variant = 0; buildTeams(); },
   reshuffle: () => { state.draft.variant++; buildTeams(); },
   async "save-match"() {
@@ -682,12 +791,14 @@ const ACTIONS = {
   "score-match"(el) {
     const m = state.matches.find((x) => x.id === el.dataset.id);
     if (!m || !isAdmin()) return;
-    const field = (k, label) => `<div class="field"><label for="sc${k}">${label}</label><input id="sc${k}" name="score${k}" type="number" inputmode="numeric" min="0" max="99" step="1" required value="${hasScore(m) ? m["score" + k] : ""}"></div>`;
+    const field = (k, label) => `<div class="field"><label for="sc${k}">${label}</label><input id="sc${k}" name="score${k}" type="number" inputmode="numeric" min="0" max="99" step="1" value="${hasScore(m) ? m["score" + k] : ""}"></div>`;
+    const choices = (label, t) => `<optgroup label="${label}">${t.players.map((p) => `<option value="${p.uid}" ${m.motm === p.uid ? "selected" : ""}>${esc(nameOf(p))}</option>`).join("")}</optgroup>`;
     dialog.innerHTML = `
     <form method="dialog" data-form="score" data-id="${m.id}">
       <div class="title"><h1 class="rate-title">${T("result_title")}</h1><p class="sub date">${esc(frDate(m.date))}</p></div>
       <div class="two">${field("A", T("team_a"))}${field("B", T("team_b"))}</div>
       <p class="sub">${T("result_hint")}</p>
+      <div class="field"><label for="motm">★ ${T("motm")}</label><select id="motm" name="motm"><option value="">${T("motm_none")}</option>${choices(T("team_a"), m.teamA)}${choices(T("team_b"), m.teamB)}</select></div>
       ${hasScore(m) ? `<button type="button" class="link danger" data-action="score-clear" data-id="${m.id}">${T("result_clear")}</button>` : ""}
       <div class="sheet-actions">
         <button type="button" class="btn ghost" data-action="close-rate">${T("cancel")}</button>
@@ -759,7 +870,7 @@ document.addEventListener("input", (ev) => {
   if (t.dataset.search) { state.search[t.dataset.search] = t.value; applySearch(); return; }
   if (t.name === "date" && state.editMatch) { state.editMatch.date = t.value; return; }
   if (t.type !== "range") return;
-  if (state.rate && t.closest(".rate-panel")) state.rate[t.name] = +t.value;
+  if (state.rate && t.closest(".rate-panel")) { state.rate[t.name] = +t.value; state.rate.auto = false; }
   updateTotal();
 });
 
@@ -785,9 +896,14 @@ document.addEventListener("submit", async (ev) => {
     const first = (data.first || "").trim(), last = (data.last || "").trim();
     if (!first || !last) return toast(T("err_name"));
     const uid = form.dataset.uid || state.me.uid;
+    const kits = data.haskits ? new FormData(form).getAll("kits") : null;
     state.form = { ...state.form, first, last };
     if (dialog.open) dialog.close();
-    await run(async () => { await be.saveName(uid, `${first} ${last}`); toast(T("name_saved")); });
+    await run(async () => {
+      await be.saveName(uid, `${first} ${last}`);
+      if (kits) await be.saveKits(uid, kits);
+      toast(T("name_saved"));
+    });
     render();
   } else if (form.dataset.form === "pw") {
     ev.preventDefault();
@@ -798,11 +914,12 @@ document.addEventListener("submit", async (ev) => {
     render();
   } else if (form.dataset.form === "score") {
     ev.preventDefault();
+    const none = data.scoreA === "" && data.scoreB === ""; // homme du match seul
     const a = parseInt(data.scoreA, 10), b = parseInt(data.scoreB, 10);
-    if (!(a >= 0 && a <= 99 && b >= 0 && b <= 99)) return;
+    if (!none && !(a >= 0 && a <= 99 && b >= 0 && b <= 99)) return toast(T("score_both"));
     const id = form.dataset.id;
     dialog.close();
-    await run(async () => { await be.updateMatch(id, { scoreA: a, scoreB: b }); toast(T("result_saved")); });
+    await run(async () => { await be.updateMatch(id, { motm: data.motm || null, ...(none ? {} : { scoreA: a, scoreB: b }) }); toast(T("result_saved")); });
     render();
   } else if (form.dataset.form === "match") {
     ev.preventDefault();
@@ -814,18 +931,22 @@ document.addEventListener("submit", async (ev) => {
       return old.map((u) => (team.some((p) => p.uid === u) ? u : incoming.shift()));
     };
     const pack = (team, old) => ({ players: [...team].sort((x, y) => y.overall - x.overall), avg: teamAvg(team), ...(old ? { gkOrder: order(team, old) } : {}) });
-    const upd = { date: data.date || e.date, teamA: pack(e.a, e.ga), teamB: pack(e.b, e.gb) };
+    const upd = colorTeams({ date: data.date || e.date, teamA: pack(e.a, e.ga), teamB: pack(e.b, e.gb) }, stats());
     if (!e.ga) addKeeperOrder(upd);
     dialog.close();
     await run(async () => { await be.updateMatch(e.id, upd); toast(T("match_updated")); });
     render();
   } else if (form.dataset.form === "rate") {
     ev.preventDefault();
-    const notes = Object.fromEntries(CATS.map((c) => [c, Math.round(+data[c])]));
+    const uid = form.dataset.uid;
     if (dialog.open) dialog.close();
-    await run(() => be.saveRating(state.me.uid, form.dataset.uid, notes));
+    if (lockedPlayers().has(uid)) { toast(T("rate_locked")); return render(); } // inscrit entre-temps
+    const x = Object.fromEntries(CATS.map((c) => [c, Math.round(+data[c] * 10) / 10]));
+    await run(async () => {
+      await be.saveRating(state.me.uid, uid, { ...Object.fromEntries(CATS.map((c) => [c, Math.round(x[c])])), x });
+      toast(T("rating_saved"));
+    });
     state.rate = null; // le panneau passe au prochain joueur pas encore noté
-    toast(T("rating_saved"));
     render();
   }
 });
@@ -945,7 +1066,7 @@ getBackend().then((b) => {
     unsubs.forEach((u) => u && u());
     unsubs = [];
     voteUnsub?.(); voteUnsub = null;
-    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, ratingsLoaded: false, matchesLoaded: false, rate: null, draft: null, votes: [], voteDate: null, tab: "players" });
+    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, ratingsLoaded: false, matchesLoaded: false, rate: null, draft: null, votes: [], voteDate: null, kitsOpen: undefined, tab: "players" });
     if (user) startWatching();
     render();
   });
