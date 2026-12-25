@@ -24,7 +24,6 @@ const state = {
   form: { first: "", last: "", email: "" },
   search: { players: "", picks: "" }, editMatch: null, pwRequests: [],
   votes: [], voteDate: null, matchMode: "vote", playersMode: "cards",
-  kitsOpen: undefined, // bloc « Mes tenues » : ouvert tant que rien n'est coché
   rate: null, // panneau de notation desktop : { uid, gk, def, mid, att }
   draft: null, // { date, selected:Set, teams:{a,b}|null, variant }
 };
@@ -45,6 +44,40 @@ const pwReq = (uid) => state.pwRequests.find((r) => r.id === uid);
 const myRating = (uid) => state.ratings.find((r) => r.rater === state.me.uid && r.target === uid);
 const kitsOf = (uid) => (state.users.find((u) => u.id === uid)?.kits || []).filter((c) => KIT_COLORS[c]);
 const dot = (c) => `<i class="kitdot" style="--c:${KIT_COLORS[c]}" aria-hidden="true"></i>`;
+
+// Photo de profil : une petite image rangée dans la fiche du joueur. Chacun écrit sa fiche :
+// on n'affiche donc que ce format précis, jamais une adresse ou du texte libre.
+const PHOTO_MAX = 40000;
+const safePhoto = (s) => (typeof s === "string" && s.length <= PHOTO_MAX && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(s) ? s : "");
+const photoOf = (uid) => safePhoto(state.users.find((u) => u.id === uid)?.photo);
+const picture = (src) => (src ? `<img src="${src}" alt="" decoding="async">` : FIGURE); // sinon la silhouette
+const avatar = (uid) => `<i class="avatar" aria-hidden="true">${picture(photoOf(uid))}</i>`;
+// ancienne appli Android : elle n'ouvre pas la galerie (la nouvelle se signale par « T3AZILA/ »)
+const oldApk = () => /; wv\)/.test(navigator.userAgent) && !navigator.userAgent.includes("T3AZILA/");
+const APK_URL = "https://github.com/ERMohamed/portfolio/releases/download/apk/T3AZILA.apk";
+
+// Recadre en carré (un peu vers le haut pour un portrait, afin de garder le visage) et réduit à 240 px
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 240;
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, 240, 240);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) * 0.2, side, side, 0, 0, 240, 240);
+    for (const quality of [0.85, 0.75, 0.6, 0.45]) {
+      const data = canvas.toDataURL("image/jpeg", quality);
+      if (safePhoto(data)) return data;
+    }
+    throw new Error("photo");
+  } finally { URL.revokeObjectURL(url); }
+}
 const LOCK = `<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z"/></svg>`;
 
 // Les inscrits d'un match (vote ouvert ou match en cours) ne peuvent pas être re-notés avant la fin du match
@@ -191,7 +224,7 @@ function appView() {
     <nav class="nav" aria-label="Navigation principale">
       ${tabs.map(([id, short, long]) => `<button data-action="tab" data-tab="${id}" ${state.tab === id ? `aria-current="page"` : ""}><span class="m">${short}</span><span class="d">${long}</span>${id === "match" && live ? `<em class="live">${live}</em>` : ""}</button>`).join("")}
     </nav>
-    <div class="who"><button class="link myname" data-action="edit-name" title="${T("edit_name")}">${esc(me?.name || state.me.email)}${isAdmin() ? `<span class="d"> · ${T("admin")}</span>` : ""}</button>${LANG_BTN()}<button class="link" data-action="logout">${T("logout")}</button></div>
+    <div class="who"><button class="link myname" data-action="edit-name" title="${T("edit_name")}" aria-label="${T("edit_name")}">${avatar(state.me.uid)}<span class="n d">${esc(me?.name || state.me.email)}${isAdmin() ? ` · ${T("admin")}` : ""}</span></button>${LANG_BTN()}<button class="link" data-action="logout">${T("logout")}</button></div>
   </header>
   ${DEMO ? demoBanner() : ""}
   <main class="page ${state.tab}">${motmBanner()}${view}</main>`;
@@ -279,7 +312,7 @@ function cardBody(p) {
   return `
     <div class="pc-top">
       <div class="pc-score"><b>${fmt(p.overall)}</b><span>${best ? T(best + "_s") : "–"}</span></div>
-      <div class="pc-figure">${FIGURE}</div>
+      <div class="pc-figure">${picture(photoOf(p.uid))}</div>
     </div>
     <div class="pc-name">${esc(p.name)}</div>
     <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
@@ -329,7 +362,7 @@ function playersView(st) {
       return `
       <li class="prow ${self ? "self" : ""} ${state.rate?.uid === p.uid ? "sel" : ""}" data-name="${esc(p.name.toLowerCase())}">
         <span class="rank">${none ? "–" : ++rank}</span>
-        <span class="name"><button class="link pname" data-action="card" data-uid="${p.uid}" title="${T("see_card")}">${esc(p.name)}</button>${self ? ` <em class="me">· ${T("me")}</em>` : ""}${none ? ` <em class="d">· ${T("not_rated")}</em>` : ""}</span>
+        <span class="name">${avatar(p.uid)}<span><button class="link pname" data-action="card" data-uid="${p.uid}" title="${T("see_card")}">${esc(p.name)}</button>${self ? ` <em class="me">· ${T("me")}</em>` : ""}${none ? ` <em class="d">· ${T("not_rated")}</em>` : ""}</span></span>
         <span class="global num">${fmt(p.overall)}${none ? "" : `<small>${fmt(totalOf(p))} ${T("pts")}</small>`}</span>
         ${CATS.map((c) => `<span class="cell num">${fmt(p[c])}</span>`).join("")}
         <span class="cell num soft">${p.count}</span>
@@ -436,15 +469,12 @@ const wallHour = (ms) => new Date(ms).getUTCHours();
 // Ordre d'arrivée fixé par l'heure du serveur ; un vote pas encore confirmé passe après les confirmés
 const voteOrder = (a, b) => !!a.pending - !!b.pending || a.at - b.at || a.uid.localeCompare(b.uid);
 
-// Couleurs de tenue que le joueur possède : l'appli choisit la couleur de chaque équipe d'après elles
-function myKitsBlock() {
-  const mine = kitsOf(state.me.uid);
-  const open = state.kitsOpen ?? !mine.length;
-  return `
-  <section class="kits">
-    <button type="button" class="kithead" data-action="kits-toggle" aria-expanded="${open}"><span>${T("kits_title")}</span><span class="kitsum">${mine.map(dot).join("")}</span><span class="chev" aria-hidden="true">${open ? "▴" : "▾"}</span></button>
-    ${open ? `<p class="sub">${T("kits_hint")}</p>
-    <div class="kitrow">${Object.keys(KIT_COLORS).map((c) => `<button type="button" class="kit" data-action="kit" data-c="${c}" aria-pressed="${mine.includes(c)}">${dot(c)}${T("kit_" + c)}</button>`).join("")}</div>` : ""}
+// Les tenues se choisissent une fois dans le profil : ici, seulement un rappel tant que rien n'est coché
+function kitsNudge() {
+  return kitsOf(state.me.uid).length ? "" : `
+  <section class="nudge">
+    <p>${T("kits_missing")}</p>
+    <button type="button" class="link" data-action="edit-name">${T("profile_open")}</button>
   </section>`;
 }
 
@@ -454,7 +484,7 @@ function voteView(st) {
   const slot = nextSlot(wall);
   const head = `<div class="title"><h1>${T("next_match")}</h1><p class="sub date">${T("at_hour", { date: wallDate(slot.kickoff), hour: wallHour(slot.kickoff) })}</p></div>`;
   if (wall < slot.open) return `${head}
-    <div class="empty small"><h2>${T("vote_closed_title")}</h2><p>${T("vote_opens", { date: wallDate(slot.open), hour: wallHour(slot.open) })}</p></div>${myKitsBlock()}`;
+    <div class="empty small"><h2>${T("vote_closed_title")}</h2><p>${T("vote_opens", { date: wallDate(slot.open), hour: wallHour(slot.open) })}</p></div>${kitsNudge()}`;
   const voters = state.votes.filter((v) => st.has(v.uid)).sort(voteOrder);
   const ins = voters.slice(0, MAX_PLAYERS), wait = voters.slice(MAX_PLAYERS);
   const mine = voters.findIndex((v) => v.uid === state.me.uid);
@@ -473,7 +503,7 @@ function voteView(st) {
   const stale = saved && (savedIds.length !== ins.length || savedIds.some((id) => !insIds.has(id)));
   // une fois enregistré, on affiche le match enregistré (équipes figées + ordre des gardiens), tant qu'il est à jour
   const shown = full && saved && !stale ? colorTeams(savedMatch, st) : teams;
-  const row = (v, i) => `<li><span class="rank">${i + 1}</span><span class="vname">${esc(st.get(v.uid).name)}${v.uid === state.me.uid ? ` <em class="me">· ${T("me")}</em>` : ""}</span><span class="vnote">${fmt(st.get(v.uid).overall)}</span>${isAdmin() && v.uid !== state.me.uid ? `<button class="link danger" data-action="vote-remove" data-uid="${v.uid}">${T("remove")}</button>` : ""}</li>`;
+  const row = (v, i) => `<li><span class="rank">${i + 1}</span>${avatar(v.uid)}<span class="vname">${esc(st.get(v.uid).name)}${v.uid === state.me.uid ? ` <em class="me">· ${T("me")}</em>` : ""}</span><span class="vnote">${fmt(st.get(v.uid).overall)}</span>${isAdmin() && v.uid !== state.me.uid ? `<button class="link danger" data-action="vote-remove" data-uid="${v.uid}">${T("remove")}</button>` : ""}</li>`;
   return `${head}
   <div class="vote-layout">
     <section class="vote-main">
@@ -483,7 +513,7 @@ function voteView(st) {
                    : `<button class="btn ghost" data-action="unvote" ${state.busy ? "disabled" : ""}>${T("i_quit")}</button>`}
         <p class="hint">${mine < 0 ? T("my_out") : voters[mine].pending ? T("my_sending") : mine < MAX_PLAYERS ? T("my_in", { n: mine + 1 }) : T("my_wait", { n: mine - MAX_PLAYERS + 1 })}</p>
       </div>
-      ${myKitsBlock()}
+      ${kitsNudge()}
       <h2 class="h3">${T("registered")}</h2>
       ${ins.length ? `<ol class="list vlist">${ins.map(row).join("")}</ol>` : `<p class="sub">${T("my_out")}</p>`}
       <h2 class="h3">${T("waiting")}</h2>
@@ -687,7 +717,7 @@ const ACTIONS = {
       <div class="pcard">
         <div class="pc-top">
           <div class="pc-score"><b>${fmt(p.overall)}</b><span>${best ? T(best + "_s") : "–"}</span></div>
-          <div class="pc-figure">${FIGURE}</div>
+          <div class="pc-figure">${picture(photoOf(p.uid))}</div>
         </div>
         <div class="pc-name">${esc(p.name)}</div>
         <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
@@ -750,9 +780,20 @@ const ACTIONS = {
     dialog.innerHTML = `
     <form method="dialog" data-form="profile" data-uid="${uid}">
       <h1 class="rate-title">${uid === state.me.uid ? T("edit_name") : T("adm_edit_title")}</h1>
+      <div class="photo-edit">
+        <div class="pc-figure" data-preview>${picture(photoOf(uid))}</div>
+        <div class="photo-actions">
+          <label class="nb"><span data-photo-label>${T(photoOf(uid) ? "photo_change" : "photo_add")}</span><input type="file" accept="image/*" data-field="photo"></label>
+          <button type="button" class="link danger" data-action="photo-remove" ${photoOf(uid) ? "" : "hidden"}>${T("photo_remove")}</button>
+          <p class="note">${T("photo_hint")}</p>
+          ${oldApk() ? `<p class="note">${T("photo_apk")} <a href="${APK_URL}">${T("apk_link")}</a></p>` : ""}
+        </div>
+        <input type="hidden" name="photo">
+      </div>
       ${nameFields(i < 0 ? name : name.slice(0, i), i < 0 ? "" : name.slice(i + 1))}
       <input type="hidden" name="haskits" value="1">
       <fieldset class="kits"><legend>${uid === state.me.uid ? T("kits_title") : T("kits_label")}</legend>
+        <p class="note">${T("kits_hint")}</p>
         <div class="kitrow">${Object.keys(KIT_COLORS).map((c) => `<label class="kit"><input type="checkbox" name="kits" value="${c}" ${kitsOf(uid).includes(c) ? "checked" : ""}>${dot(c)}${T("kit_" + c)}</label>`).join("")}</div>
       </fieldset>
       <div class="sheet-actions">
@@ -761,6 +802,10 @@ const ACTIONS = {
       </div>
     </form>`;
     showDialog();
+    return "norender";
+  },
+  "photo-remove"() {
+    setPhoto(dialog.querySelector("form"), "");
     return "norender";
   },
   logout: () => be.logout(),
@@ -779,19 +824,12 @@ const ACTIONS = {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     return "norender";
   },
-  "kits-toggle": () => { state.kitsOpen = !(state.kitsOpen ?? !kitsOf(state.me.uid).length); },
-  kit(el) {
-    const mine = kitsOf(state.me.uid), c = el.dataset.c;
-    state.kitsOpen = true;
-    be.saveKits(state.me.uid, mine.includes(c) ? mine.filter((k) => k !== c) : [...mine, c])
-      .catch((e) => { console.error(e); toast(errorText(e)); });
-  },
   "motm-open"(el) {
     const m = state.matches.find((x) => x.id === el.dataset.id);
     if (!m) return;
     const s = motmState(m);
     if (!s.canVote) return toast(T("motm_closed"));
-    const option = (p) => `<label><input type="radio" name="pick" value="${p.uid}" ${s.mine === p.uid ? "checked" : ""}><span>${esc(nameOf(p))}</span></label>`;
+    const option = (p) => `<label><input type="radio" name="pick" value="${p.uid}" ${s.mine === p.uid ? "checked" : ""}>${avatar(p.uid)}<span>${esc(nameOf(p))}</span></label>`;
     dialog.innerHTML = `
     <form method="dialog" data-form="motm" data-id="${m.id}">
       <div class="title"><h1 class="rate-title">${T("motm")}</h1><p class="sub date">${esc(frDate(m.date))}</p><p class="sub">${T("motm_sub")}</p></div>
@@ -925,9 +963,20 @@ document.addEventListener("click", async (ev) => {
   if (res !== "norender") render();
 });
 
+function setPhoto(form, data) {
+  form.querySelector("input[name=photo]").value = data || "none";
+  form.querySelector("[data-preview]").innerHTML = picture(data);
+  form.querySelector("[data-photo-label]").textContent = T(data ? "photo_change" : "photo_add");
+  form.querySelector("[data-action=photo-remove]").hidden = !data;
+}
+
 document.addEventListener("change", (ev) => {
   const t = ev.target;
-  if (t.dataset.pick && state.draft) {
+  if (t.dataset.field === "photo" && t.files?.[0]) {
+    const form = t.closest("form");
+    shrinkPhoto(t.files[0]).then((data) => setPhoto(form, data), (e) => { console.error(e); toast(T("photo_bad")); });
+    t.value = "";
+  } else if (t.dataset.pick && state.draft) {
     t.checked ? state.draft.selected.size < 10 && state.draft.selected.add(t.dataset.pick) : state.draft.selected.delete(t.dataset.pick);
     state.draft.teams = null; // la sélection a changé : les équipes sont à refaire
     render();
@@ -966,11 +1015,13 @@ document.addEventListener("submit", async (ev) => {
     if (!first || !last) return toast(T("err_name"));
     const uid = form.dataset.uid || state.me.uid;
     const kits = data.haskits ? new FormData(form).getAll("kits") : null;
+    const photo = data.photo ? safePhoto(data.photo) : null; // null : photo inchangée
     state.form = { ...state.form, first, last };
     if (dialog.open) dialog.close();
     await run(async () => {
       await be.saveName(uid, `${first} ${last}`);
       if (kits) await be.saveKits(uid, kits);
+      if (photo !== null) await be.savePhoto(uid, photo);
       toast(T("name_saved"));
     });
     render();
@@ -1143,7 +1194,7 @@ getBackend().then((b) => {
     unsubs.forEach((u) => u && u());
     unsubs = [];
     voteUnsub?.(); voteUnsub = null;
-    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, ratingsLoaded: false, matchesLoaded: false, rate: null, draft: null, votes: [], voteDate: null, kitsOpen: undefined, tab: "players" });
+    Object.assign(state, { me: user, users: [], ratings: [], matches: [], emails: [], usersLoaded: false, ratingsLoaded: false, matchesLoaded: false, rate: null, draft: null, votes: [], voteDate: null, tab: "players" });
     if (user) startWatching();
     render();
   });

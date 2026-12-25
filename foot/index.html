@@ -317,14 +317,39 @@ dialog input{background:var(--bg) !important}
 .kitdot{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45);flex:none}
 .kits{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;border:0;min-width:0}
 .kits legend{padding:0;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--soft)}
-.kithead{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0;background:none;border:0;color:var(--ink);font:700 22px/1 var(--display);text-transform:uppercase;letter-spacing:.5px;cursor:pointer;text-align:start}
-.kitsum{display:flex;flex:1;gap:4px}
-.chev{color:var(--soft)}
 .kitrow{display:flex;flex-wrap:wrap;gap:8px}
 .kit{position:relative;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink);font:500 15px var(--body);cursor:pointer}
 .kit[aria-pressed=true],.kit:has(input:checked){border-color:var(--lime);background:var(--me)}
 .kit input{position:absolute;opacity:0;pointer-events:none}
 .kit:focus-within{outline:2px solid var(--lime);outline-offset:2px}
+.note{font-size:14px;color:var(--soft)}
+.note a{color:var(--lime)}
+.nudge{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;border:1.5px dashed var(--line)}
+.nudge .link{padding:6px 0}
+
+/* photo de profil */
+.avatar{flex:none;width:32px;height:32px;border-radius:50%;overflow:hidden;background:rgba(200,245,60,.16);display:inline-flex;align-items:flex-end;justify-content:center;font-style:normal}
+.avatar svg{width:88%;height:88%;fill:rgba(6,18,11,.72)}
+.avatar img,.pc-figure img{width:100%;height:100%;object-fit:cover;display:block}
+.who .myname{display:flex;align-items:center;gap:8px}
+.who .myname .n{overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media (max-width:899px){
+  .who .myname{flex:none;position:relative;overflow:visible;width:36px;height:36px;padding:0;justify-content:flex-start}
+  .who .myname .avatar{width:34px;height:34px}
+  .who .myname::after{content:"✎";position:absolute;inset-inline-start:23px;top:21px;width:15px;height:15px;border-radius:50%;background:var(--lime);color:var(--bg);font:700 10px/15px var(--body);text-align:center}
+}
+.prow .name{display:flex;align-items:center;gap:8px}
+.prow .name .avatar{width:28px;height:28px}
+.prow .name .avatar + span{min-width:0}
+.picks label .avatar + span{flex:1}
+.photo-edit{display:flex;align-items:center;gap:16px}
+.photo-edit .pc-figure{flex:none;width:88px;height:88px}
+.photo-actions{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.photo-actions label.nb{position:relative;display:inline-flex;align-items:center;justify-content:center;height:auto;min-height:44px;padding:8px 14px;line-height:1.15;text-align:center;white-space:normal;cursor:pointer}
+.photo-actions input[type=file]{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.photo-actions label.nb:has(:focus-visible){outline:2px solid var(--lime);outline-offset:2px}
+.photo-actions .link{padding:4px 0}
+.photo-actions [hidden]{display:none}
 .kitline{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:15px}
 .kitline strong{font-weight:600}
 .kittag{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink)}
@@ -414,7 +439,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798200658","./backend.js":"./backend.js?v=1798200658","./balance.js":"./balance.js?v=1798200658","./i18n.js":"./i18n.js?v=1798200658","./schedule.js":"./schedule.js?v=1798200658","./dua.js":"./dua.js?v=1798200658","./config.js":"./config.js?v=1798200658"}}</script>
-<script type="module" src="./app.js?v=1798200658"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798201108","./backend.js":"./backend.js?v=1798201108","./balance.js":"./balance.js?v=1798201108","./i18n.js":"./i18n.js?v=1798201108","./schedule.js":"./schedule.js?v=1798201108","./dua.js":"./dua.js?v=1798201108","./config.js":"./config.js?v=1798201108"}}</script>
+<script type="module" src="./app.js?v=1798201108"></script>
 </body>
 </html>
