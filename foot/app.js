@@ -1,6 +1,6 @@
 import { ADMIN_EMAILS } from "./config.js";
 import { DEMO, getBackend } from "./backend.js";
-import { CATS, POSITIONS, SKILLS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup, noteOf, KIT_COLORS, colorTeams } from "./balance.js";
+import { CATS, POSITIONS, SKILLS, teamAvg, computeStats, makeTeams, addKeeperOrder, lineup, noteOf, KIT_COLORS, colorTeams, freshRatings, RATINGS_SINCE } from "./balance.js";
 import { wallNow, nextSlot, nextChange, pastSlots, MAX_PLAYERS, MATCH_MS, MOTM_MS, kickoffOf } from "./schedule.js";
 import { loadDua } from "./dua.js";
 import { t as T, toggleLang, getLang, dateLocale, has } from "./i18n.js";
@@ -18,7 +18,7 @@ const frDate = (d) => new Date(d + "T12:00:00").toLocaleDateString(dateLocale(),
 
 const state = {
   me: undefined, // undefined = chargement, null = déconnecté
-  users: [], ratings: [], matches: [], emails: [],
+  users: [], ratings: [], allRatings: [], matches: [], emails: [],
   myDoc: undefined, // ma fiche : undefined = chargement, null = pas encore de fiche
   pending: [], // inscriptions à valider (vues par l'admin)
   usersLoaded: false, registering: false,
@@ -858,7 +858,7 @@ const ACTIONS = {
     if (!isAdmin()) return;
     if (!el.dataset.sure) { el.dataset.sure = "1"; el.textContent = T("refuse_confirm"); return "norender"; }
     const uid = el.dataset.uid;
-    await be.deletePlayer(uid, state.ratings.filter((r) => r.rater === uid || r.target === uid).map((r) => r.id));
+    await be.deletePlayer(uid, state.allRatings.filter((r) => r.rater === uid || r.target === uid).map((r) => r.id));
     toast(T("refused_msg"));
   },
   logout: () => be.logout(),
@@ -942,7 +942,7 @@ const ACTIONS = {
     const uid = el.dataset.uid;
     if (!isAdmin() || uid === state.me.uid) return;
     if (!el.dataset.sure) { el.dataset.sure = "1"; el.textContent = T("delete_confirm"); return "norender"; }
-    const ids = state.ratings.filter((r) => r.rater === uid || r.target === uid).map((r) => r.id);
+    const ids = state.allRatings.filter((r) => r.rater === uid || r.target === uid).map((r) => r.id);
     await be.deletePlayer(uid, ids);
     if (dialog.open) dialog.close();
     toast(T("player_deleted"));
@@ -1169,7 +1169,7 @@ async function autoSavePast() {
     if (state.matches.some((m) => m.id === id) || Date.now() - (autoTried.get(id) || 0) < 10 * 60 * 1000) continue;
     autoTried.set(id, Date.now());
     try {
-      const st = stats();
+      const st = slot.kickoff < RATINGS_SINCE ? computeStats(state.users, state.allRatings) : stats();
       const ins = (await be.getVotes(slot.date)).filter((v) => st.has(v.uid)).sort(voteOrder).slice(0, MAX_PLAYERS);
       if (ins.length < 2) continue;
       await be.createMatchIfAbsent(id, { date: slot.date, createdAt: Date.now(), auto: true, ...addKeeperOrder(makeTeams(ins.map((v) => v.uid), st, 0, false)) });
@@ -1257,7 +1257,7 @@ function startWatching() {
       state.usersLoaded = true;
       liveRender();
     }, onDataError),
-    be.watchRatings((v) => { state.ratings = v; state.ratingsLoaded = true; autoSavePast(); liveRender(); }, onDataError),
+    be.watchRatings((v) => { state.allRatings = v; state.ratings = freshRatings(v); state.ratingsLoaded = true; autoSavePast(); liveRender(); }, onDataError),
     be.watchMatches((v) => { state.matches = v; state.matchesLoaded = true; autoSavePast(); liveRender(); }, onDataError),
   ];
   watchCurrentVote();
@@ -1270,7 +1270,7 @@ function stopWatching() {
   unsubs.forEach((u) => u && u());
   unsubs = [];
   voteUnsub?.(); voteUnsub = null;
-  Object.assign(state, { users: [], pending: [], ratings: [], matches: [], emails: [], pwRequests: [], votes: [], voteDate: null, usersLoaded: false, ratingsLoaded: false, matchesLoaded: false });
+  Object.assign(state, { users: [], pending: [], ratings: [], allRatings: [], matches: [], emails: [], pwRequests: [], votes: [], voteDate: null, usersLoaded: false, ratingsLoaded: false, matchesLoaded: false });
 }
 
 getBackend().then((b) => {

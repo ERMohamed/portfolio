@@ -16,6 +16,7 @@ Les comptes et les données sont dans Firebase (offre gratuite).
 - Profil (toucher son nom en haut) : photo, nom et couleurs de tenue, à renseigner une seule fois. La photo est réduite à 240 px et rangée dans la fiche Firestore du joueur (pas besoin de Firebase Storage, payant). Elle est visible par tout compte de l'application.
 - Homme du match : les joueurs du match votent (pas pour eux-mêmes) pendant 48 h après le coup d'envoi, ou jusqu'à ce que tous aient voté. L'admin peut trancher depuis « Résultat ». Le vote est enregistré dans la fiche du votant : la liste des votants et le délai sont contrôlés par l'application.
 - La note d'un joueur = moyenne des notes reçues par poste, puis moyenne des 4 postes.
+- Remise à zéro des notes : `RATINGS_SINCE` dans `balance.js` — les notes plus anciennes sont ignorées (pas effacées).
 - L'admin crée un match, coche 10 joueurs, et l'application propose les 2 équipes de 5 les plus proches en niveau (les 126 partages possibles sont comparés). Un joueur encore jamais noté compte pour 5/10.
 
 ## Vote des matchs

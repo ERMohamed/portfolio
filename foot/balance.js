@@ -79,6 +79,12 @@ export const teamAvg = (team) =>
 
 export const DEFAULT_NOTE = 5; // niveau supposé d'un joueur que personne n'a encore noté
 
+// Remise à zéro des notes (demande de l'admin, 26/12/2026) : une note enregistrée avant cette date
+// ne compte plus. Rien n'est effacé dans la base : mettre 0 ici fait revenir les anciennes notes
+// (sauf celles qui ont été refaites depuis).
+export const RATINGS_SINCE = Date.UTC(2026, 11, 26, 23, 13);
+export const freshRatings = (ratings) => ratings.filter((r) => (r.updatedAt || 0) >= RATINGS_SINCE);
+
 // Moyennes par poste et note globale de chaque joueur, à partir de toutes les notes reçues
 export function computeStats(users, ratings) {
   const map = new Map(users.map((u) => [u.id, { uid: u.id, name: u.name, kits: u.kits || [], count: 0, n: {}, ...Object.fromEntries(CATS.map((c) => [c, 0])) }]));
