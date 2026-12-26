@@ -348,17 +348,30 @@ const totalOf = (p) => (p.count ? CATS.reduce((t, c) => t + (p[c] ?? 0), 0) : nu
 const bestPos = (p) => (p.count ? [...POSITIONS].sort((a, b) => (p[b] ?? 0) - (p[a] ?? 0))[0] : null);
 
 // Contenu d'une carte de joueur (petite dans la grille, grande dans la fenêtre)
+// Sur la carte, les notes sont sur 100 (6,5 / 10 s'affiche 65)
+const cardNote = (v) => (v == null ? "–" : String(Math.round(v * 10)));
+const shortLabel = (k) => T(k + "_s").replace(/\.$/, "");
+// drapeau du Maroc et lignes d'un terrain, dessinés pour la carte
+const FLAG = `<svg class="gc-flag" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#C1272D"/><path d="M15 4.2 18.64 15.42 9.1 8.48H20.9L11.36 15.42Z" fill="none" stroke="#006233" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+const PITCH = `<svg class="gc-pitch" viewBox="0 0 300 220" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><circle cx="196" cy="112" r="80"/><circle cx="196" cy="112" r="3"/><path d="M0 112H300M196 0V32M14 112V40H74"/></svg>`;
+
+// Carte de joueur : écusson doré
 function cardBody(p) {
   const best = bestPos(p);
+  const row = (cats) => `<div class="gc-row">${cats.map((c) => `<div><b>${cardNote(p[c])}</b><span>${shortLabel(c)}</span></div>`).join("")}</div>`;
+  const total = p.count ? CATS.reduce((t, c) => t + Math.round((p[c] ?? 0) * 10), 0) : "–";
   return `
-    <div class="pc-top">
-      <div class="pc-score"><b>${fmt(p.overall)}</b><span>${best ? T(best + "_s") : "–"}</span></div>
-      <div class="pc-figure">${picture(photoOf(p.uid))}</div>
-    </div>
-    <div class="pc-name">${esc(p.name)}</div>
-    <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
-    ${recLine(p.uid)}
-    <div class="pc-stats">${CATS.map((c) => `<div><b>${fmt(p[c])}</b><span>${T(c + "_s")}</span></div>`).join("")}</div>`;
+    <div class="gc"><div class="gc-mid"><div class="gc-in">
+      ${PITCH}
+      <div class="pc-top">
+        <div class="pc-score"><b>${cardNote(p.overall)}</b><span>${best ? shortLabel(best) : "–"}</span>${FLAG}<i class="gc-crest" aria-hidden="true">T3</i></div>
+        <div class="pc-figure">${picture(photoOf(p.uid))}</div>
+      </div>
+      <div class="pc-name ${p.name.length > 22 ? "long" : ""}">${esc(p.name)}</div>
+      <div class="pc-stats">${row(POSITIONS)}${row(SKILLS)}</div>
+      <div class="pc-total">${T("total")} <b>${total}</b> ${T("pts")}</div>
+      ${recLine(p.uid)}
+    </div></div></div>`;
 }
 
 function cardsGrid(list, locked) {
@@ -756,14 +769,7 @@ const ACTIONS = {
     dialog.innerHTML = `
     <form method="dialog" class="cardbox">
       <div class="pcard">
-        <div class="pc-top">
-          <div class="pc-score"><b>${fmt(p.overall)}</b><span>${best ? T(best + "_s") : "–"}</span></div>
-          <div class="pc-figure">${picture(photoOf(p.uid))}</div>
-        </div>
-        <div class="pc-name">${esc(p.name)}</div>
-        <div class="pc-total">${T("total")} <b>${fmt(totalOf(p))}</b> ${T("pts")}</div>
-    ${recLine(p.uid)}
-        <div class="pc-stats">${CATS.map((c) => `<div><b>${fmt(p[c])}</b><span>${T(c)}</span></div>`).join("")}</div>
+        ${cardBody(p)}
         <div class="pc-foot">${p.count ? T("count", { n: p.count }) : T("not_rated_cap")}${best ? ` · ${T("card_best")} : ${T(best)}` : ""}</div>
       </div>
       ${isAdmin() ? `<div class="adm card-adm">

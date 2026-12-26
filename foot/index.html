@@ -193,35 +193,48 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 .grp:first-child{margin-top:0}
 .cardbox{align-items:center}
 .cardbox .sheet-actions{width:100%}
-.pcard{width:100%;max-width:300px;padding:22px 22px 18px;color:var(--ink);
-  background:linear-gradient(160deg,#1E4A2C 0%,#0F2A1B 55%,#173B24 100%);
-  border:2px solid var(--lime);border-radius:22px 22px 22px 60px;box-shadow:0 12px 30px rgba(0,0,0,.45);
-  display:flex;flex-direction:column;gap:14px}
-.pc-top{display:flex;justify-content:space-between;align-items:flex-start}
-.pc-score{display:flex;flex-direction:column;align-items:center;gap:2px}
-.pc-score b{font:700 64px/.9 var(--display);color:var(--lime);font-variant-numeric:tabular-nums}
-.pc-score span{font:700 16px/1 var(--display);letter-spacing:.08em;text-transform:uppercase}
+/* carte de joueur : écusson doré, dessin propre à T3AZILA */
+.pcard{width:100%;max-width:320px;margin-inline:auto;display:flex;flex-direction:column;gap:10px}
+.gc,.gc-mid,.gc-in{--shield:polygon(0 5%,9% 1.8%,39% 1.8%,50% 0,61% 1.8%,91% 1.8%,100% 5%,100% 92%,91% 95.2%,61% 97.4%,50% 100%,39% 97.4%,9% 95.2%,0 92%);clip-path:var(--shield)}
+.gc{background:#8A6414;padding:3px;--display:"Barlow Condensed",Cairo,sans-serif}
+.gc-mid{background:#FFF3BE;padding:2px}
+.gc-in{position:relative;display:flex;flex-direction:column;gap:10px;padding:24px 18px 36px;color:#3A2A05;text-align:center;
+  background:linear-gradient(155deg,#FFF0B3 0%,#F4D778 30%,#E6BC4C 58%,#F5DC88 80%,#D6A536 100%)}
+.gc-in>:not(.gc-pitch){position:relative}
+.gc-pitch{position:absolute;top:0;left:0;width:100%;height:220px;fill:none;stroke:rgba(122,84,6,.17);stroke-width:2;pointer-events:none}
+.gc .pc-top{display:flex;align-items:flex-end;gap:8px}
+.gc .pc-score{display:flex;flex-direction:column;align-items:center;align-self:flex-start;gap:6px;min-width:76px;padding-top:6px}
+.gc .pc-score b{font:700 66px/.85 var(--display);font-variant-numeric:tabular-nums}
+.gc .pc-score span{font:700 22px/1 var(--display);text-transform:uppercase;letter-spacing:.04em}
+.gc-flag{width:40px;height:27px;border-radius:3px;box-shadow:0 0 0 1px rgba(58,42,5,.35)}
+.gc-crest{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#3A2A05;color:#F6DE8C;font:700 17px/1 var(--display);font-style:normal}
+.gc .pc-figure{flex:1;min-width:0;max-width:188px;margin-inline-start:auto;width:auto;height:auto;aspect-ratio:1;border-radius:0;background:none}
+.gc .pc-figure img{-webkit-mask-image:radial-gradient(ellipse 56% 64% at 50% 45%,#000 68%,transparent 100%);mask-image:radial-gradient(ellipse 56% 64% at 50% 45%,#000 68%,transparent 100%)}
+.gc .pc-figure svg{fill:rgba(74,50,4,.42)}
+.gc .pc-name{font:700 30px/1.05 var(--display);text-transform:uppercase;letter-spacing:.5px;padding:8px 0;border-block:2px solid rgba(122,84,6,.35);overflow-wrap:anywhere}
+.gc .pc-name.long{font-size:25px}
+.gc .pc-stats{display:flex;flex-direction:column;gap:10px}
+.gc-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.gc-row div{display:flex;flex-direction:column;align-items:center;gap:2px}
+.gc-row b{font:700 28px/1 var(--display);font-variant-numeric:tabular-nums}
+.gc-row span{font:700 13px/1.1 var(--display);text-transform:uppercase;letter-spacing:.06em;color:#634A0F}
+.gc .pc-total{font-size:13px;color:#634A0F}
+.gc .pc-total b{font:700 22px/1 var(--display);color:#3A2A05}
+.gc .pc-rec{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:7px 0;border-block:2px solid rgba(122,84,6,.25)}
+.gc .pc-rec div{display:flex;flex-direction:column;gap:2px}
+.gc .pc-rec b{font:700 20px/1 var(--display);font-variant-numeric:tabular-nums}
+.gc .pc-rec span{font-size:11px;color:#634A0F}
+.gc .pc-rec .won b{color:#1B6327}
+.gc .pc-rec .lost b{color:#9C1F12}
+.gc .pc-motm{font-size:13px;font-weight:700;color:#634A0F}
 .pc-figure{width:104px;height:104px;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,rgba(200,245,60,.22),rgba(200,245,60,.06));display:flex;align-items:flex-end;justify-content:center}
 .pc-figure svg{width:92%;height:92%;fill:rgba(6,18,11,.72)}
 .card-adm{justify-content:center;width:100%}
 .card-adm .link{font-size:14px}
-.pc-name{font:700 28px/1.05 var(--display);text-transform:uppercase;letter-spacing:.5px;text-align:center;padding:10px 0;border-block:1px solid rgba(200,245,60,.35);overflow-wrap:anywhere}
-.pc-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}
-.pc-stats div{display:flex;align-items:baseline;gap:8px}
-.pc-stats b{font:700 24px/1 var(--display);min-width:38px;font-variant-numeric:tabular-nums}
-.pc-stats span{font-size:14px;color:var(--soft)}
 .pc-foot{font-size:12px;color:var(--soft);text-align:center}
 
-.pc-total{text-align:center;font-size:14px;color:var(--soft)}
-.pc-total b{font:700 22px/1 var(--display);color:var(--lime)}
 .global small{display:block;font:500 12px/1.2 var(--body);color:var(--soft);white-space:nowrap}
 
-.pc-rec{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 0;border-block:1px solid rgba(200,245,60,.2);text-align:center}
-.pc-rec div{display:flex;flex-direction:column;gap:2px}
-.pc-rec b{font:700 22px/1 var(--display);font-variant-numeric:tabular-nums}
-.pc-rec span{font-size:11px;color:var(--soft)}
-.pc-rec .won b{color:var(--lime)}
-.pc-rec .lost b{color:var(--err)}
 .score{margin-inline-start:12px;padding:2px 10px;border-radius:8px;background:var(--lime);color:var(--bg);font:700 20px/1.3 var(--display);white-space:nowrap}
 .score.none{background:none;padding:0;color:var(--soft);font:400 13px var(--body);text-transform:none;letter-spacing:0}
 .hrow h2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0}
@@ -230,20 +243,11 @@ form[data-form=rate]{display:flex;flex-direction:column;gap:20px}
 
 /* grille de cartes */
 .cards{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
-.pcard.mini{max-width:none;padding:16px 18px;gap:10px;border-radius:18px 18px 18px 48px;border-width:1.5px;box-shadow:none;align-items:stretch}
 .pcard.mini[hidden]{display:none}
-.pcard.mini.self{background:linear-gradient(160deg,#2B5F2A 0%,#1A3E1F 60%,#24522A 100%)}
-.pc-open{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px;border-radius:10px}
+.pcard.mini{gap:10px}
+.pc-open{all:unset;cursor:pointer;display:block;border-radius:10px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.45))}
+.pcard.mini.self .pc-open{filter:drop-shadow(0 0 3px var(--lime)) drop-shadow(0 0 12px rgba(200,245,60,.55))}
 .pc-open:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
-.mini .pc-score b{font-size:56px}
-.mini .pc-score span{font-size:15px}
-.mini .pc-figure{width:92px;height:92px;border-radius:16px}
-.mini .pc-name{font-size:26px;padding:9px 0}
-.mini .pc-total{font-size:14px}
-.mini .pc-total b{font-size:22px}
-.mini .pc-stats{gap:6px 16px;grid-template-columns:repeat(2,1fr)}
-.mini .pc-stats b{font-size:22px;min-width:36px}
-.mini .pc-stats span{font-size:14px}
 .mini .nb{width:100%;height:46px;font-size:18px}
 .pc-me{height:40px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--lime)}
 
@@ -377,7 +381,6 @@ dialog input{background:var(--bg) !important}
 .motm-call p{display:flex;flex-direction:column;gap:2px;min-width:0}
 .motm-call p span{font-size:14px;color:var(--soft)}
 .motm-call p span::first-letter{text-transform:uppercase}
-.pc-motm{text-align:center;font-size:13px;font-weight:600;color:var(--lime)}
 .field select{width:100%;height:54px;padding:0 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:400 17px var(--body)}
 
 /* bureau */
@@ -450,7 +453,7 @@ dialog input{background:var(--bg) !important}
 <dialog id="rate"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- Numéro de version : à augmenter à chaque mise en ligne pour que tous les appareils rechargent les fichiers -->
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798327061","./backend.js":"./backend.js?v=1798327061","./balance.js":"./balance.js?v=1798327061","./i18n.js":"./i18n.js?v=1798327061","./schedule.js":"./schedule.js?v=1798327061","./dua.js":"./dua.js?v=1798327061","./config.js":"./config.js?v=1798327061"}}</script>
-<script type="module" src="./app.js?v=1798327061"></script>
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1798327613","./backend.js":"./backend.js?v=1798327613","./balance.js":"./balance.js?v=1798327613","./i18n.js":"./i18n.js?v=1798327613","./schedule.js":"./schedule.js?v=1798327613","./dua.js":"./dua.js?v=1798327613","./config.js":"./config.js?v=1798327613"}}</script>
+<script type="module" src="./app.js?v=1798327613"></script>
 </body>
 </html>

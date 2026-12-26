@@ -39,7 +39,7 @@ const fr = {
   nav_players: "Joueurs", nav_match: "Match", nav_new_match: "Match", nav_history: "Historique",
   admin: "Admin", logout: "Déconnexion",
   // joueurs
-  players: "Joueurs", players_sub: "Classement · note globale sur 10",
+  players: "Joueurs", players_sub: "Classement · sur les cartes, 6,5/10 s'affiche 65",
   progress: (v) => `tu as noté ${v.n} joueur${v.n > 1 ? "s" : ""} sur ${v.total}`,
   first_player: "Tu es le premier inscrit. Partage le lien aux autres joueurs.",
   col_player: "Joueur", col_global: "Globale", col_count: "Notes",
@@ -163,7 +163,7 @@ const ar = {
   mode_vote: "التصويت", mode_manual: "مباراة يدوية",
   nav_players: "اللاعبون", nav_match: "المباراة", nav_new_match: "المباراة", nav_history: "السجل",
   admin: "مشرف", logout: "خروج",
-  players: "اللاعبون", players_sub: "الترتيب · التقييم العام من 10",
+  players: "اللاعبون", players_sub: "الترتيب · على البطاقة، 6,5/10 تظهر 65",
   progress: (v) => `قيّمت ${v.n} من ${v.total} لاعبين`,
   first_player: "أنت أول المسجلين. شارك الرابط مع باقي اللاعبين.",
   col_player: "اللاعب", col_global: "العام", col_count: "العدد",
