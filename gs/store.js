@@ -59,10 +59,11 @@ export function openStore(account, uid, { onChange, onError }) {
     persist();
   }
   function failed(error) {
+    const before = loaded ? problem : null;
     // "unavailable" : pas de connexion, l'envoi reste simplement en attente
     problem = error?.code === "permission-denied" ? "denied" : error?.code === "unavailable" ? "" : "error";
     loaded = true;
-    onChange();
+    if (problem !== before) onChange(); // un nouvel essai raté ne change rien à l'écran
   }
 
   function listen() {
@@ -112,6 +113,7 @@ export function openStore(account, uid, { onChange, onError }) {
     get data() { return data; },
     set data(next) { data = next; },
     get loaded() { return loaded; },
+    get live() { return Boolean(stop); }, // le serveur prévient cet appareil de chaque changement
     // "ok", "pending", "denied" ou "error"
     get status() { return problem || (base && same(clean(data), base) ? "ok" : "pending"); },
     showAnyway() { loaded = true; },

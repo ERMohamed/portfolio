@@ -825,6 +825,8 @@ window.addEventListener("storage", (event) => {
 // retour du réseau ou dans l'application : on reprend la synchronisation
 window.addEventListener("online", () => store?.retry());
 document.addEventListener("visibilitychange", () => { if (!document.hidden) store?.retry(); });
+// pas encore relié (règle pas publiée, coupure) : on réessaie tout seul, sans fermer l'application
+setInterval(() => { if (store && !document.hidden && (!store.live || store.status !== "ok")) store.retry(); }, 15000);
 // bouton « retour » de l'application Android
 window.gsBack = () => {
   if (dialog.open) { dialog.close(); return true; }
