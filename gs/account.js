@@ -1,18 +1,21 @@
-// Le compte et la base Firebase : le même projet que T3AZILA (configuration publique, pas un secret).
-// Les règles Firestore (foot/firestore.rules) réservent chaque budget à son propriétaire.
+// Le compte et la base Firebase de « Mon salaire » : un projet à part, séparé de T3AZILA
+// (configuration publique, pas un secret). La règle publiée (gs/firestore.rules) réserve
+// le budget au compte du propriétaire.
 const CDN = "https://www.gstatic.com/firebasejs/10.12.2/";
 const config = {
-  apiKey: "AIzaSyAVIgO0cfH0Sq0lSChJBbG57NZi3YIwR3E",
-  authDomain: "kooraappweb.firebaseapp.com",
-  projectId: "kooraappweb",
-  appId: "1:443084831116:web:18931b774d4cab06eafea9",
+  apiKey: "AIzaSyD0Qt2NIKO6HZyT4Y0HgmHNQ7Upaa44-TA",
+  authDomain: "monsalaire.firebaseapp.com",
+  projectId: "monsalaire",
+  appId: "1:759120188795:web:7c1881da26ec5ca98319de",
 };
+
+// le même email que dans gs/firestore.rules : c'est la règle qui protège, ceci évite une erreur de saisie
+export const OWNER = "mohamed.errebache@gmail.com";
 
 export async function connect() {
   const [{ initializeApp }, A, F] = await Promise.all([
     import(`${CDN}firebase-app.js`), import(`${CDN}firebase-auth.js`), import(`${CDN}firebase-firestore.js`),
   ]);
-  // un nom à part : sa propre session, se déconnecter ici ne déconnecte pas T3AZILA
   const app = initializeApp(config, "gs");
   const auth = A.initializeAuth(app, { persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence] });
   const db = F.getFirestore(app);
@@ -20,6 +23,7 @@ export async function connect() {
   return {
     onUser: (cb) => A.onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, email: u.email } : null)),
     signIn: (email, password) => A.signInWithEmailAndPassword(auth, email, password),
+    signUp: (email, password) => A.createUserWithEmailAndPassword(auth, email, password),
     resetPassword: (email) => A.sendPasswordResetEmail(auth, email),
     signOut: () => A.signOut(auth),
     // seulement ce que le serveur a confirmé : ni copie en mémoire, ni écriture encore en route

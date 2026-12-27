@@ -3,8 +3,8 @@ import {
   summary, setSalary, fixedLine, editFixed, stopFixed, savingsEntries, goalBalance, freeSavings, totalSavings,
   removeGoal, monthlyNeeded,
 } from "./model.js";
-import { connect } from "./account.js";
-import { openStore, cacheKey } from "./store.js";
+import { connect, OWNER } from "./account.js";
+import { openStore, cacheKey, oldCopies } from "./store.js";
 
 // l'application Android se signale par « MonSalaire/ »
 const inApp = navigator.userAgent.includes("MonSalaire/");
@@ -277,7 +277,7 @@ function historyView() {
 const SYNC = {
   ok: "Synchronisé avec ton compte.",
   pending: "Envoi en attente de la connexion internet.",
-  denied: "Synchronisation pas encore activée : tes montants restent sur cet appareil.",
+  denied: "Ce compte ne peut pas enregistrer en ligne : tes montants restent sur cet appareil.",
   error: "Synchronisation impossible pour le moment.",
 };
 const getApp = () => `<a class="btn" href="${APK_URL}">Télécharger l'application Android</a>`;
@@ -314,6 +314,8 @@ function settingsView() {
 }
 
 // ---------- connexion ----------
+let creating = false; // première fois : on crée le compte au lieu de se connecter
+
 function loginView() {
   return `<section class="login">
     <div class="stack ghost" aria-hidden="true">
@@ -324,14 +326,17 @@ function loginView() {
     </div>
     <h1>Mon salaire</h1>
     ${connectError ? `<p>Impossible de joindre le serveur. Vérifie ta connexion internet.</p><button class="btn" data-action="reload">Réessayer</button>` : `
-    <p>Connecte-toi avec ton compte T3AZILA.</p>
+    <p>${creating ? "Choisis le mot de passe de ton compte « Mon salaire » (6 caractères au minimum)." : "Connecte-toi à ton compte « Mon salaire »."}</p>
+    ${oldCopies().length ? `<p class="note">« Mon salaire » a maintenant son propre compte, séparé de T3AZILA. Ce que tu as saisi sur cet appareil sera gardé.</p>` : ""}
     <form id="login" novalidate>
       <label class="field">Email<input name="email" type="email" autocomplete="username"></label>
-      <label class="field">Mot de passe<input name="password" type="password" autocomplete="current-password"></label>
+      <label class="field">Mot de passe<input name="password" type="password" autocomplete="${creating ? "new-password" : "current-password"}"></label>
+      ${creating ? `<label class="field">Le même mot de passe, encore<input name="confirm" type="password" autocomplete="new-password"></label>` : ""}
       <p class="err" role="alert"></p>
       <p class="info" role="status"></p>
-      <button class="btn" type="submit">Se connecter</button>
-      <button type="button" class="link" data-action="forgot">Mot de passe oublié ?</button>
+      <button class="btn" type="submit">${creating ? "Créer mon compte" : "Se connecter"}</button>
+      ${creating ? "" : `<button type="button" class="link" data-action="forgot">Mot de passe oublié ?</button>`}
+      <button type="button" class="link" data-action="switch-login">${creating ? "J'ai déjà un compte" : "Première fois ? Créer mon compte"}</button>
     </form>`}
     ${inApp ? "" : `<p class="get"><a class="link" href="${APK_URL}">Télécharger l'application Android</a></p>`}
   </section>`;
@@ -346,23 +351,42 @@ const AUTH_ERRORS = {
   "auth/user-disabled": "Ce compte est désactivé.",
   "auth/too-many-requests": "Trop d'essais. Attends quelques minutes puis réessaie.",
   "auth/network-request-failed": "Pas de connexion internet.",
+  "auth/email-already-in-use": "Ce compte existe déjà : touche « J'ai déjà un compte ».",
+  "auth/weak-password": "Choisis un mot de passe d'au moins 6 caractères.",
 };
-const authMessage = (error) => AUTH_ERRORS[error?.code] || "La connexion a échoué. Réessaie.";
+const authMessage = (error) => AUTH_ERRORS[error?.code] || (creating ? "La création du compte a échoué. Réessaie." : "La connexion a échoué. Réessaie.");
+
+function switchLogin() {
+  creating = !creating;
+  const email = $("#login").elements.email.value;
+  view.innerHTML = loginView();
+  const { elements } = $("#login");
+  elements.email.value = email;
+  elements[email ? "password" : "email"].focus();
+}
 
 async function signIn(form) {
   const email = form.elements.email.value.trim();
   const password = form.elements.password.value;
   const button = $("[type=submit]", form);
+  const label = button.textContent;
   $(".info", form).textContent = "";
-  if (!email || !password) { $(".err", form).textContent = "Écris ton email et ton mot de passe."; return; }
-  $(".err", form).textContent = "";
+  let problem = "";
+  if (!email || !password) problem = "Écris ton email et ton mot de passe.";
+  else if (creating && email.toLowerCase() !== OWNER) problem = "Cette application est personnelle : utilise ton adresse Gmail habituelle.";
+  else if (creating && password.length < 6) problem = AUTH_ERRORS["auth/weak-password"];
+  else if (creating && form.elements.confirm.value !== password) problem = "Les deux mots de passe sont différents.";
+  $(".err", form).textContent = problem;
+  if (problem) return;
   button.disabled = true;
-  button.textContent = "Connexion…";
-  try { await account.signIn(email, password); }
-  catch (error) {
+  button.textContent = creating ? "Création…" : "Connexion…";
+  try {
+    await (creating ? account.signUp : account.signIn)(email, password);
+    creating = false;
+  } catch (error) {
     $(".err", form).textContent = authMessage(error);
     button.disabled = false;
-    button.textContent = "Se connecter";
+    button.textContent = label;
   }
 }
 
@@ -794,6 +818,7 @@ const actions = {
   export: exportData,
   logout: logoutSheet,
   forgot: forgotPassword,
+  "switch-login": switchLogin,
   reload: () => location.reload(),
   import: () => $("#file").click(),
   erase: eraseSheet,
@@ -825,7 +850,7 @@ window.addEventListener("storage", (event) => {
 // retour du réseau ou dans l'application : on reprend la synchronisation
 window.addEventListener("online", () => store?.retry());
 document.addEventListener("visibilitychange", () => { if (!document.hidden) store?.retry(); });
-// pas encore relié (règle pas publiée, coupure) : on réessaie tout seul, sans fermer l'application
+// pas encore relié (coupure, serveur indisponible) : on réessaie tout seul, sans fermer l'application
 setInterval(() => { if (store && !document.hidden && (!store.live || store.status !== "ok")) store.retry(); }, 15000);
 // bouton « retour » de l'application Android
 window.gsBack = () => {

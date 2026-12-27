@@ -3,7 +3,11 @@
 import { emptyData, normalize, merge } from "./model.js";
 
 const OLD = "gs-data"; // saisi avant l'ajout de la connexion
-export const cacheKey = (uid) => `gs-compte-${uid}`;
+const OLD_ACCOUNT = "gs-compte-"; // saisi avec l'ancien compte, partagé avec T3AZILA : jamais reçu par un serveur
+export const cacheKey = (uid) => `ms-compte-${uid}`;
+// ce que cet appareil garde d'avant le compte « Mon salaire »
+export const oldCopies = () => Object.keys(localStorage)
+  .filter((k) => k === OLD || (k.startsWith(OLD_ACCOUNT) && !k.includes("-illisible-")));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clean = (d) => normalize(JSON.parse(JSON.stringify(d))); // copie indépendante
 
@@ -43,11 +47,14 @@ export function openStore(account, uid, { onChange, onError }) {
   }
 
   loaded = reload();
-  const old = read(OLD);
-  if (old) {
+  // repris dans ce compte, qui l'enverra au serveur ; l'ancienne copie n'est effacée qu'une fois réécrite
+  for (const oldKey of oldCopies()) {
+    const old = read(oldKey);
+    if (!old) continue;
     try {
-      data = clean(merge(emptyData(), normalize(old), data));
-      if (persist()) localStorage.removeItem(OLD);
+      // « gs-data » est le contenu lui-même, une copie de compte le range sous « data »
+      data = clean(merge(emptyData(), normalize(oldKey === OLD ? old : old.data), data));
+      if (persist()) localStorage.removeItem(oldKey);
       loaded = true;
     } catch { /* fichier d'une autre forme : on le laisse où il est */ }
   }
