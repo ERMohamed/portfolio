@@ -113,6 +113,12 @@ function stack(s) {
   return `<div class="stack">${part("fixed", "Charges fixes", s.fixed)}${part("spent", "Dépenses", s.spent)}${part("saved", "Épargne", s.saved)}${rest}</div>`;
 }
 
+// le total de chaque catégorie, la plus grosse en premier, avec une barre à sa mesure
+function catBars(items, kind = "") {
+  const totals = Object.entries(items.reduce((m, x) => ((m[x.cat || "autre"] = (m[x.cat || "autre"] || 0) + x.amount), m), {})).sort((a, b) => b[1] - a[1]);
+  return `<ul class="cats ${kind}">${totals.map(([cat, v]) => `<li><span>${CATS[cat]}</span><b>${money(Math.round(v * 100) / 100)}</b><i style="width:${(v / totals[0][1]) * 100}%"></i></li>`).join("")}</ul>`;
+}
+
 function monthView() {
   const s = summary(data, state.month);
   const extras = extrasFor(data, state.month);
@@ -122,7 +128,7 @@ function monthView() {
   const mixed = fixed.some((f) => f.saving); // des lignes « épargne » parmi les charges
   const done = `${mixed ? "réglée" : "payée"}${paidCount > 1 ? "s" : ""}`;
   const expenses = expensesFor(data, state.month).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-  const byCat = Object.entries(expenses.reduce((m, e) => ((m[e.cat] = (m[e.cat] || 0) + e.amount), m), {})).sort((a, b) => b[1] - a[1]);
+  const charges = fixed.filter((f) => !f.saving);
   const empty = !s.income && !s.fixed && !s.spent && !s.saved;
 
   const hero = empty
@@ -151,10 +157,11 @@ function monthView() {
     <div>
       <section>
         <div class="head"><h2>Charges fixes</h2><button class="link" data-action="add-fixed">Ajouter</button></div>
-        ${fixed.length ? `<ul class="rows">${fixed.map((f) => `
+        ${fixed.length ? `${charges.some((f) => f.cat) ? catBars(charges, "of-fixed") : ""}
+          <ul class="rows">${fixed.map((f) => `
           <li class="row${f.saving ? " saving" : ""}">
             <button class="check" role="checkbox" aria-checked="${paid.has(f.id)}" aria-label="${esc(f.name)} : ${f.saving ? "mise de côté" : "payée"}" data-action="paid" data-id="${esc(f.id)}"></button>
-            <button class="line" data-action="edit-fixed" data-id="${esc(f.id)}"><span>${esc(f.name)}${f.saving ? `<small class="tag">Épargne${goalOf(f.goalId) ? `, ${esc(goalOf(f.goalId).name)}` : ""}</small>` : ""}</span><b>${money(f.amount)}</b></button>
+            <button class="line" data-action="edit-fixed" data-id="${esc(f.id)}"><span>${esc(f.name)}${f.saving ? `<small class="tag">Épargne${goalOf(f.goalId) ? `, ${esc(goalOf(f.goalId).name)}` : ""}</small>` : f.cat ? `<small>${CATS[f.cat]}</small>` : ""}</span><b>${money(f.amount)}</b></button>
             ${trash("del-fixed", f.id, f.name)}
           </li>`).join("")}</ul>
           <p class="note">${paidCount} sur ${fixed.length} ${done}. ${mixed ? "Coche une ligne quand elle est payée ou mise de côté." : "Coche une charge quand elle est réglée."}</p>`
@@ -164,7 +171,7 @@ function monthView() {
       <section>
         <div class="head"><h2>Dépenses</h2><button class="link" data-action="add-expense">Ajouter</button></div>
         ${expenses.length ? `
-          <ul class="cats">${byCat.map(([cat, v]) => `<li><span>${CATS[cat]}</span><b>${money(Math.round(v * 100) / 100)}</b><i style="width:${(v / byCat[0][1]) * 100}%"></i></li>`).join("")}</ul>
+          ${catBars(expenses)}
           <ul class="rows">${expenses.map((e) => `
             <li class="row"><button class="line" data-action="edit-expense" data-id="${esc(e.id)}">
               <span>${esc(e.note || CATS[e.cat])}<small>${dayName(e.date)}${e.note ? `, ${CATS[e.cat].toLowerCase()}` : ""}</small></span><b>${money(e.amount)}</b>
@@ -410,6 +417,8 @@ const textField = (name, label, value = "", max = 80) =>
   `<label class="field">${label}<input name="${name}" type="text" autocomplete="off" maxlength="${max}" value="${esc(value)}"></label>`;
 const dateField = (value) => `<label class="field">Date<input name="date" type="date" value="${esc(value)}"></label>`;
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+const catChips = (selected) => Object.entries(CATS).map(([key, name]) =>
+  `<label><input type="radio" name="cat" value="${key}" ${key === selected ? "checked" : ""}><span>${name}</span></label>`).join("");
 
 // onOk renvoie un message d'erreur, ou rien quand tout est bon
 function sheet({ title, body, ok = "Enregistrer", onOk, danger, onDanger, done, save = true, red = false }) {
@@ -466,8 +475,7 @@ function expenseSheet(id) {
   sheet({
     title: old ? "Modifier la dépense" : "Nouvelle dépense",
     body: `${amountField(old?.amount)}
-      <fieldset class="chips"><legend>Catégorie</legend>${Object.entries(CATS).map(([key, name]) =>
-    `<label><input type="radio" name="cat" value="${key}" ${key === (old?.cat ?? "courses") ? "checked" : ""}><span>${name}</span></label>`).join("")}</fieldset>
+      <fieldset class="chips"><legend>Catégorie</legend>${catChips(old?.cat ?? "courses")}</fieldset>
       ${textField("note", "Note (facultatif)", old?.note, 120)}
       ${dateField(old?.date ?? (state.month === thisMonth() ? today() : `${state.month}-01`))}`,
     ok: old ? "Enregistrer" : "Ajouter",
@@ -499,6 +507,7 @@ function fixedSheet(id) {
         <label><input type="radio" name="kind" value="spend" ${old?.saving ? "" : "checked"}> Dépense</label>
         <label><input type="radio" name="kind" value="save" ${old?.saving ? "checked" : ""}> Épargne</label>
       </fieldset>
+      <fieldset class="chips if-spend" ${old?.saving ? "hidden" : ""}><legend>Catégorie</legend>${catChips(old?.cat ?? "autre")}</fieldset>
       <div class="if-saving" ${old?.saving ? "" : "hidden"}>
         <label class="field">Pour quel objectif<select name="goal">${goalOptions(old?.goalId)}<option value="+">Nouvel objectif…</option></select></label>
         <div class="new-goal" hidden>
@@ -524,7 +533,7 @@ function fixedSheet(id) {
         goalId = uid();
         data.goals.push({ id: goalId, name: goalName, target, deadline: "", initial: 0 });
       }
-      const changes = { name, amount, saving, goalId };
+      const changes = { name, amount, cat: f.get("cat"), saving, goalId };
       let line = id;
       if (data.fixed.some((x) => x.id === id)) line = editFixed(data, id, state.month, changes, uid());
       else {
@@ -544,7 +553,10 @@ function fixedSheet(id) {
   const extra = $(".if-saving", dialog);
   const fresh = $(".new-goal", dialog);
   $("form", dialog).addEventListener("change", (event) => {
-    if (event.target.name === "kind") extra.hidden = event.target.value !== "save";
+    if (event.target.name === "kind") {
+      extra.hidden = event.target.value !== "save";
+      $(".if-spend", dialog).hidden = !extra.hidden;
+    }
     if (event.target.name === "goal") fresh.hidden = event.target.value !== "+";
   });
 }

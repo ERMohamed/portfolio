@@ -5,6 +5,8 @@ export const CATS = {
   resto: "Café et restaurant",
   transport: "Transport",
   maison: "Maison et factures",
+  credit: "Crédit",
+  abonnements: "Abonnements",
   sante: "Santé",
   enfants: "Enfants",
   famille: "Famille",
@@ -48,9 +50,11 @@ export const fixedFor = (d, m) => d.fixed.filter((f) => f.from <= m && (!f.to ||
 export const expensesFor = (d, m) => d.expenses.filter((x) => monthOf(x.date) === m);
 export const movesFor = (d, m) => d.moves.filter((x) => monthOf(x.date) === m);
 
-// Une ligne fixe est une dépense, sauf avec saving : c'est alors de l'épargne (goalId : l'objectif, "" sans).
-export const fixedLine = ({ id, name, amount, from, to, saving, goalId }) =>
-  ({ id, name, amount, from, to, ...(saving ? { saving: true, goalId: goalId || "" } : {}) });
+// Une ligne fixe est une dépense (cat : sa catégorie, absente pour « Autre »), sauf avec saving :
+// c'est alors de l'épargne (goalId : l'objectif, "" sans).
+export const fixedLine = ({ id, name, amount, from, to, cat, saving, goalId }) =>
+  ({ id, name, amount, from, to,
+    ...(saving ? { saving: true, goalId: goalId || "" } : Object.hasOwn(CATS, cat) && cat !== "autre" ? { cat } : {}) });
 // Chaque mois coché d'une ligne « épargne » compte dans l'épargne.
 export const fixedSavings = (d) => Object.entries(d.paid).flatMap(([month, ids]) => fixedFor(d, month)
   .filter((f) => f.saving && ids.includes(f.id))
@@ -76,7 +80,7 @@ export function setSalary(d, m, amount) {
 }
 
 // Changer une ligne à partir d'un mois ne réécrit pas les mois d'avant.
-// changes : { name, amount, saving, goalId }
+// changes : { name, amount, cat, saving, goalId }
 export function editFixed(d, id, m, changes, newId) {
   const at = d.fixed.findIndex((x) => x.id === id);
   const f = d.fixed[at];
@@ -134,7 +138,7 @@ export function normalize(raw) {
   d.extras = list(raw.extras).filter((x) => month(x.month))
     .map((x) => ({ id: str(x.id, 40), month: x.month, name: str(x.name), amount: num(x.amount) }));
   d.fixed = list(raw.fixed).filter((x) => month(x.from))
-    .map((x) => fixedLine({ id: str(x.id, 40), name: str(x.name), amount: num(x.amount), from: x.from, to: month(x.to), saving: x.saving === true, goalId: str(x.goalId, 40) }));
+    .map((x) => fixedLine({ id: str(x.id, 40), name: str(x.name), amount: num(x.amount), from: x.from, to: month(x.to), cat: str(x.cat, 20), saving: x.saving === true, goalId: str(x.goalId, 40) }));
   for (const [m, v] of Object.entries(raw.paid || {})) if (month(m) && Array.isArray(v)) d.paid[m] = v.map((x) => str(x, 40));
   d.expenses = list(raw.expenses).filter((x) => date(x.date))
     .map((x) => ({ id: str(x.id, 40), date: x.date, amount: num(x.amount), cat: Object.hasOwn(CATS, x.cat) ? x.cat : "autre", note: str(x.note, 120) }));
