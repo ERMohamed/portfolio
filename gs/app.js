@@ -51,6 +51,10 @@ const state = { tab: "mois", month: thisMonth() };
 const goalOf = (id) => data.goals.find((g) => g.id === id);
 const goalOptions = (selected) => `<option value="">Sans objectif</option>${data.goals.map((g) => `<option value="${esc(g.id)}" ${g.id === selected ? "selected" : ""}>${esc(g.name)}</option>`).join("")}`;
 
+// les lignes « épargne » qu'on peut affecter : celles du mois en cours, ou du mois affiché s'il est plus loin
+const planMonth = () => (state.month > thisMonth() ? state.month : thisMonth());
+const savingLines = () => fixedFor(data, planMonth()).filter((f) => f.saving);
+
 function commit(message) {
   store.data = data;
   if (!store.commit()) message = "Impossible d'enregistrer sur cet appareil.";
@@ -187,10 +191,12 @@ function goalItem(g) {
   if (balance >= g.target) hint = "Objectif atteint";
   else if (g.deadline && g.deadline < thisMonth()) hint = `Date dépassée, il manque ${money(g.target - balance)}`;
   else if (need) hint = `${money(need)} par mois jusqu'à ${monthName(g.deadline)}`;
+  const lines = savingLines().filter((f) => f.goalId === g.id);
   return `<article class="goal">
     <button class="line" data-action="edit-goal" data-id="${esc(g.id)}"><span>${esc(g.name)}</span><b>${money(balance)}<small>sur ${money(g.target)}</small></b></button>
     <div class="bar" role="progressbar" aria-label="${esc(g.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
     <p><span>${pct}\u00a0%</span><span>${hint}</span></p>
+    ${lines.length ? `<p class="feed">Chaque mois : ${lines.map((f) => `${esc(f.name)} ${money(f.amount)}`).join(", ")}</p>` : ""}
   </article>`;
 }
 
@@ -494,7 +500,11 @@ function fixedSheet(id) {
         <label><input type="radio" name="kind" value="save" ${old?.saving ? "checked" : ""}> Épargne</label>
       </fieldset>
       <div class="if-saving" ${old?.saving ? "" : "hidden"}>
-        ${data.goals.length ? `<label class="field">Pour<select name="goal">${goalOptions(old?.goalId)}</select></label>` : ""}
+        <label class="field">Pour quel objectif<select name="goal">${goalOptions(old?.goalId)}<option value="+">Nouvel objectif…</option></select></label>
+        <div class="new-goal" hidden>
+          ${textField("goalName", "Nom de l'objectif (voyage, voiture)")}
+          ${amountField("", "Montant à atteindre (DH)", "goalTarget")}
+        </div>
         <p class="note">Coche la ligne chaque mois quand l'argent est de côté : il s'ajoute alors à ton épargne.</p>
       </div>
       <p class="note">${old ? `Le changement vaut à partir de ${monthName(state.month)}, les mois d'avant ne bougent pas.` : `Elle sera comptée chaque mois à partir de ${monthName(state.month)}.`}</p>`,
@@ -505,22 +515,37 @@ function fixedSheet(id) {
       if (!name) return "Donne un nom à cette charge.";
       if (amount === null) return "Écris un montant, par exemple 2500.";
       const saving = f.get("kind") === "save";
-      const changes = { name, amount, saving, goalId: saving ? f.get("goal") || "" : "" };
+      let goalId = saving ? f.get("goal") || "" : "";
+      if (goalId === "+") {
+        const goalName = f.get("goalName").trim();
+        const target = parseAmount(f.get("goalTarget"));
+        if (!goalName) return "Donne un nom à l'objectif.";
+        if (target === null) return "Écris le montant à atteindre pour l'objectif.";
+        goalId = uid();
+        data.goals.push({ id: goalId, name: goalName, target, deadline: "", initial: 0 });
+      }
+      const changes = { name, amount, saving, goalId };
       let line = id;
       if (data.fixed.some((x) => x.id === id)) line = editFixed(data, id, state.month, changes, uid());
       else {
         line = uid();
         data.fixed.push(fixedLine({ id: line, ...changes, from: state.month, to: null }));
       }
-      if (saving) message = (data.paid[state.month] || []).includes(line) ? "Comptée dans ton épargne" : "Coche-la quand l'argent est de côté";
+      if (saving) {
+        const where = goalOf(goalId)?.name;
+        if ((data.paid[state.month] || []).includes(line)) message = where ? `Comptée dans « ${where} »` : "Comptée dans ton épargne";
+        else message = where ? `Coche-la : l'argent ira dans « ${where} »` : "Coche-la quand l'argent est de côté";
+      }
     },
     done: () => message,
     danger: old && (old.from < state.month ? `Supprimer à partir de ${monthName(state.month)}` : "Supprimer la charge"),
     onDanger() { if (data.fixed.some((x) => x.id === id)) stopFixed(data, id, state.month); },
   });
   const extra = $(".if-saving", dialog);
+  const fresh = $(".new-goal", dialog);
   $("form", dialog).addEventListener("change", (event) => {
     if (event.target.name === "kind") extra.hidden = event.target.value !== "save";
+    if (event.target.name === "goal") fresh.hidden = event.target.value !== "+";
   });
 }
 
@@ -620,12 +645,19 @@ function tickSheet(id, month) {
 
 function goalSheet(id) {
   const old = data.goals.find((x) => x.id === id);
+  const month = planMonth();
+  const lines = savingLines();
+  const elsewhere = (f) => (f.goalId !== old?.id && goalOf(f.goalId) ? ` (aujourd'hui pour ${esc(goalOf(f.goalId).name)})` : "");
   sheet({
     title: old ? "Modifier l'objectif" : "Nouvel objectif",
     body: `${textField("name", "Nom du projet", old?.name)}
       ${amountField(old?.target, "Montant à atteindre (DH)", "target")}
       <label class="field">Pour quand (facultatif)<input name="deadline" type="month" value="${esc(old?.deadline ?? "")}" placeholder="2027-06"></label>
-      ${amountField(old ? old.initial : "", "Déjà de côté pour ce projet (DH)", "initial")}`,
+      ${amountField(old ? old.initial : "", "Déjà de côté pour ce projet (DH)", "initial")}
+      ${lines.length ? `<fieldset class="choice"><legend>Charges d'épargne affectées à cet objectif</legend>${lines.map((f) =>
+    `<label><input type="checkbox" name="line" value="${esc(f.id)}" ${old && f.goalId === old.id ? "checked" : ""}><span>${esc(f.name)}, ${money(f.amount)} par mois${elsewhere(f)}</span></label>`).join("")}
+        <p class="note">Les montants cochés à partir de ${monthName(month)} vont dans cet objectif.</p></fieldset>`
+    : `<p class="note">Tu peux aussi l'alimenter chaque mois avec une charge fixe de type « Épargne ».</p>`}`,
     ok: old ? "Enregistrer" : "Créer",
     onOk(f) {
       const name = f.get("name").trim();
@@ -637,8 +669,16 @@ function goalSheet(id) {
       if (deadline && !/^\d{4}-(0[1-9]|1[0-2])$/.test(deadline)) return "Écris le mois comme ceci : 2027-06.";
       if (initial === null) return "Le montant déjà de côté n'est pas valide.";
       const item = data.goals.find((x) => x.id === id);
+      const goalId = id ?? uid();
       if (item) Object.assign(item, { name, target, deadline, initial });
-      else data.goals.push({ id: id ?? uid(), name, target, deadline, initial });
+      else data.goals.push({ id: goalId, name, target, deadline, initial });
+      const chosen = new Set(f.getAll("line"));
+      // seules les lignes proposées dans la fiche changent d'objectif
+      for (const line of savingLines().filter((x) => lines.some((y) => y.id === x.id))) {
+        if (chosen.has(line.id) !== (line.goalId === goalId)) {
+          editFixed(data, line.id, month, { goalId: chosen.has(line.id) ? goalId : "" }, uid());
+        }
+      }
     },
     danger: old && "Supprimer l'objectif (l'argent reste dans ton épargne)",
     onDanger() { if (data.goals.some((x) => x.id === id)) removeGoal(data, id); },
