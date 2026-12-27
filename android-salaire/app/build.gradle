@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ma.monsalaire.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'ma.monsalaire.app'
+        minSdk 26
+        targetSdk 34
+        // Le numéro de build GitHub sert de version : chaque APK remplace le précédent
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
+        versionName '1.' + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+
+    signingConfigs {
+        // Clé de signature fixe (dans le dépôt) pour que les mises à jour s'installent par-dessus
+        shared {
+            storeFile file('salaire.keystore')
+            storePassword 'salaire-apk'
+            keyAlias 'salaire'
+            keyPassword 'salaire-apk'
+        }
+    }
+    // version « release » : ses données ne sont pas inspectables par câble, contrairement à une version de débogage
+    buildTypes {
+        release { signingConfig signingConfigs.shared }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

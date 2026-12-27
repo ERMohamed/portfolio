@@ -97,6 +97,11 @@ service cloud.firestore {
       allow delete: if signedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
     }
 
+    // Application « Mon salaire » (/gs) : chaque compte validé ne lit et n'écrit que son propre budget.
+    match /budgets/{uid} {
+      allow read, write: if approved() && request.auth.uid == uid;
+    }
+
     // Matchs : lecture pour tous les joueurs, écriture réservée à l'admin
     match /matches/{id} {
       allow read: if approved();

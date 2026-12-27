@@ -129,3 +129,29 @@ export function normalize(raw) {
     .map((x) => ({ id: str(x.id, 40), date: x.date, goalId: str(x.goalId, 40), amount: num(x.amount), note: str(x.note, 120) }));
   return d;
 }
+
+// Deux versions qui ont évolué depuis `base` (la dernière connue du serveur) : ce que cet appareil
+// a changé ou supprimé l'emporte, tout le reste vient du serveur. Les trois doivent être « normalisées ».
+export function merge(base, local, remote) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const pick = (b, l, r) => (same(l, b) ? r : l);
+  const list = (name, key = "id") => {
+    const [b, l, r] = [base, local, remote].map((d) => new Map(d[name].map((x) => [x[key], x])));
+    return [...new Set([...r.keys(), ...l.keys()])].map((k) => pick(b.get(k), l.get(k), r.get(k))).filter((x) => x !== undefined);
+  };
+  const object = (name) => Object.fromEntries([...new Set([...Object.keys(remote[name]), ...Object.keys(local[name])])]
+    .map((k) => [k, pick(base[name][k], local[name][k], remote[name][k])])
+    .filter(([, v]) => v !== undefined));
+  return {
+    v: 1,
+    start: pick(base.start, local.start, remote.start),
+    salaries: list("salaries", "from"),
+    overrides: object("overrides"),
+    extras: list("extras"),
+    fixed: list("fixed"),
+    paid: object("paid"),
+    expenses: list("expenses"),
+    goals: list("goals"),
+    moves: list("moves"),
+  };
+}

@@ -2,8 +2,12 @@ import {
   CATS, emptyData, normalize, sum, monthOf, addMonths, salaryFor, extrasFor, fixedFor, expensesFor, movesFor,
   summary, setSalary, editFixed, stopFixed, goalBalance, freeSavings, totalSavings, removeGoal, monthlyNeeded,
 } from "./model.js";
+import { connect } from "./account.js";
+import { openStore, cacheKey } from "./store.js";
 
-const KEY = "gs-data";
+// l'application Android se signale par « MonSalaire/ »
+const inApp = navigator.userAgent.includes("MonSalaire/");
+const APK_URL = "https://github.com/ERMohamed/portfolio/releases/download/apk-salaire/MonSalaire.apk";
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#app");
 const dialog = $("#sheet");
@@ -35,27 +39,42 @@ function parseAmount(text, { zero = false } = {}) {
   return Math.round(v * 100) / 100;
 }
 
-// ---------- données (sur cet appareil seulement) ----------
-function load() {
-  let raw = null;
-  try { raw = localStorage.getItem(KEY); } catch { return emptyData(); }
-  if (!raw) return emptyData();
-  try { return normalize(JSON.parse(raw)); }
-  catch {
-    try { localStorage.setItem(`${KEY}-illisible-${Date.now()}`, raw); } catch { /* rien à faire */ }
-    return emptyData();
-  }
-}
-let data = load();
+// ---------- compte et données ----------
+let account = null; // Firebase, une fois chargé
+let connectError = false;
+let user; // undefined : on vérifie ; null : déconnecté
+let store = null;
+let data = emptyData();
 const state = { tab: "mois", month: thisMonth() };
 
 function commit(message) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(data));
-    navigator.storage?.persist?.().catch(() => {});
-  } catch { message = "Impossible d'enregistrer sur cet appareil."; }
+  store.data = data;
+  if (!store.commit()) message = "Impossible d'enregistrer sur cet appareil.";
   render();
   if (message) toast(message);
+}
+
+function userChanged(next) {
+  if (next && user && next.uid === user.uid) return;
+  store?.close();
+  store = null;
+  user = next;
+  data = emptyData();
+  Object.assign(state, { tab: "mois", month: thisMonth() });
+  dialog.close();
+  view.dataset.tab = "";
+  if (user) {
+    const opened = openStore(account, user.uid, {
+      onChange: () => { if (store !== opened) return; data = opened.data; render(); },
+      onError: () => toast("Impossible d'enregistrer sur cet appareil."),
+    });
+    store = opened;
+    data = store.data;
+    store.start();
+    // nouvel appareil sans réseau : on n'attend pas le serveur indéfiniment
+    setTimeout(() => { if (store === opened && !opened.loaded) { opened.showAnyway(); render(); } }, 4000);
+  }
+  render();
 }
 
 let toastTimer = 0;
@@ -106,7 +125,7 @@ function monthView() {
         <h2>Commence par ton salaire</h2>
         <p>Il sert de base à tout le reste : charges, dépenses et épargne.</p>
         <button class="btn" data-action="salary">Ajouter mon salaire</button>
-        <p class="note">Tes montants restent sur cet appareil.</p>
+        <p class="note">Seul ton compte peut lire tes montants.</p>
       </section>`
     : `<section class="hero">
         <p class="income"><span>Revenus <strong>${money(s.income)}</strong></span>
@@ -115,6 +134,7 @@ function monthView() {
       </section>`;
 
   return `${monthNav()}
+  ${store.status === "denied" ? `<p class="warn">Tes montants ne sont pas encore synchronisés avec ton compte. <button class="link" data-action="tab" data-tab="reglages">Voir</button></p>` : ""}
   <div class="cols">
     ${hero}
     <div>
@@ -228,9 +248,22 @@ function historyView() {
 }
 
 // ---------- réglages ----------
+const SYNC = {
+  ok: "Synchronisé avec ton compte.",
+  pending: "Envoi en attente de la connexion internet.",
+  denied: "Synchronisation pas encore activée : tes montants restent sur cet appareil.",
+  error: "Synchronisation impossible pour le moment.",
+};
+const getApp = () => `<a class="btn" href="${APK_URL}">Télécharger l'application Android</a>`;
+
 function settingsView() {
   const salary = salaryFor(data, thisMonth());
   return `<header class="top"><h1>Réglages</h1></header>
+  <section>
+    <h2>Compte</h2>
+    <p class="who">${esc(user.email)}<br><span class="sync ${store.status}">${SYNC[store.status]}</span></p>
+    <button class="btn ghost" data-action="logout">Se déconnecter</button>
+  </section>
   <section>
     <h2>Salaire</h2>
     <p>${salary ? `${money(salary)} par mois` : "Pas encore indiqué"}</p>
@@ -238,18 +271,105 @@ function settingsView() {
   </section>
   <section>
     <h2>Sauvegarde</h2>
-    <p>Tes données sont enregistrées dans ce navigateur, sur cet appareil. Fais une sauvegarde de temps en temps : sans elle, tout est perdu si les données du navigateur sont effacées. Elle sert aussi à passer d'un appareil à l'autre.</p>
+    <p>Tu peux garder une copie de tes données dans un fichier, et la restaurer plus tard.</p>
     <div class="duo column"><button class="btn" data-action="export">Sauvegarder mes données</button><button class="btn ghost" data-action="import">Restaurer une sauvegarde</button></div>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </section>
+  ${inApp ? "" : `<section>
+    <h2>Application Android</h2>
+    <p>Télécharge le fichier sur ton téléphone puis ouvre-le pour l'installer. Connecte-toi avec le même compte.</p>
+    ${getApp()}
+  </section>
   <section>
     <h2>Sur l'écran d'accueil</h2>
-    <p>Dans Chrome, ouvre le menu ⋮ puis « Ajouter à l'écran d'accueil ». L'application s'ouvre alors comme les autres, même sans connexion.</p>
-  </section>
+    <p>Sans installer l'application : dans le navigateur, ouvre le menu puis « Ajouter à l'écran d'accueil ».</p>
+  </section>`}
   <section><button class="link danger" data-action="erase">Tout effacer</button></section>`;
 }
 
+// ---------- connexion ----------
+function loginView() {
+  return `<section class="login">
+    <div class="stack ghost" aria-hidden="true">
+      <div class="part fixed" style="--v:3"><span>Charges fixes</span></div>
+      <div class="part spent" style="--v:2"><span>Dépenses</span></div>
+      <div class="part saved" style="--v:2"><span>Épargne</span></div>
+      <div class="part rest" style="--v:3"><span>Il te reste</span></div>
+    </div>
+    <h1>Mon salaire</h1>
+    ${connectError ? `<p>Impossible de joindre le serveur. Vérifie ta connexion internet.</p><button class="btn" data-action="reload">Réessayer</button>` : `
+    <p>Connecte-toi avec ton compte T3AZILA.</p>
+    <form id="login" novalidate>
+      <label class="field">Email<input name="email" type="email" autocomplete="username"></label>
+      <label class="field">Mot de passe<input name="password" type="password" autocomplete="current-password"></label>
+      <p class="err" role="alert"></p>
+      <p class="info" role="status"></p>
+      <button class="btn" type="submit">Se connecter</button>
+      <button type="button" class="link" data-action="forgot">Mot de passe oublié ?</button>
+    </form>`}
+    ${inApp ? "" : `<p class="get"><a class="link" href="${APK_URL}">Télécharger l'application Android</a></p>`}
+  </section>`;
+}
+
+const AUTH_ERRORS = {
+  "auth/invalid-credential": "Email ou mot de passe incorrect.",
+  "auth/invalid-login-credentials": "Email ou mot de passe incorrect.",
+  "auth/wrong-password": "Email ou mot de passe incorrect.",
+  "auth/user-not-found": "Email ou mot de passe incorrect.",
+  "auth/invalid-email": "Cet email n'est pas valide.",
+  "auth/user-disabled": "Ce compte est désactivé.",
+  "auth/too-many-requests": "Trop d'essais. Attends quelques minutes puis réessaie.",
+  "auth/network-request-failed": "Pas de connexion internet.",
+};
+const authMessage = (error) => AUTH_ERRORS[error?.code] || "La connexion a échoué. Réessaie.";
+
+async function signIn(form) {
+  const email = form.elements.email.value.trim();
+  const password = form.elements.password.value;
+  const button = $("[type=submit]", form);
+  $(".info", form).textContent = "";
+  if (!email || !password) { $(".err", form).textContent = "Écris ton email et ton mot de passe."; return; }
+  $(".err", form).textContent = "";
+  button.disabled = true;
+  button.textContent = "Connexion…";
+  try { await account.signIn(email, password); }
+  catch (error) {
+    $(".err", form).textContent = authMessage(error);
+    button.disabled = false;
+    button.textContent = "Se connecter";
+  }
+}
+
+async function forgotPassword() {
+  const form = $("#login");
+  const email = form.elements.email.value.trim();
+  $(".err", form).textContent = "";
+  $(".info", form).textContent = "";
+  if (!email) {
+    $(".err", form).textContent = "Écris ton email ci-dessus, puis touche « Mot de passe oublié ».";
+    form.elements.email.focus();
+    return;
+  }
+  try {
+    await account.resetPassword(email);
+    $(".info", form).textContent = `Si un compte existe pour ${email}, un email vient de partir. Regarde aussi dans les spams.`;
+  } catch (error) { $(".err", form).textContent = authMessage(error); }
+}
+
 function render() {
+  const inside = Boolean(user && store?.loaded);
+  $("#tabs").hidden = !inside;
+  if (!inside) {
+    $("#fab").hidden = true;
+    if (user === null || connectError) {
+      // ne pas redessiner un formulaire en cours de saisie
+      if (view.dataset.tab !== "login") { view.dataset.tab = "login"; view.innerHTML = loginView(); }
+    } else {
+      view.dataset.tab = "wait";
+      view.innerHTML = `<p class="wait">Chargement…</p>`;
+    }
+    return;
+  }
   const a = document.activeElement;
   const keep = view.contains(a) && a.dataset.action
     ? `[data-action="${a.dataset.action}"]${a.dataset.id ? `[data-id="${CSS.escape(a.dataset.id)}"]` : ""}`
@@ -273,7 +393,7 @@ const dateField = (value) => `<label class="field">Date<input name="date" type="
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
 
 // onOk renvoie un message d'erreur, ou rien quand tout est bon
-function sheet({ title, body, ok = "Enregistrer", onOk, danger, onDanger, done }) {
+function sheet({ title, body, ok = "Enregistrer", onOk, danger, onDanger, done, save = true }) {
   dialog.innerHTML = `<form novalidate>
     <h2>${title}</h2>
     ${body}
@@ -288,7 +408,7 @@ function sheet({ title, body, ok = "Enregistrer", onOk, danger, onDanger, done }
     const error = onOk(new FormData(form));
     if (error) { $(".err", form).textContent = error; return; }
     dialog.close();
-    commit(done);
+    if (save) commit(done);
   });
   $("[data-close]", form).addEventListener("click", () => dialog.close());
   const del = $("[data-danger]", form);
@@ -337,8 +457,9 @@ function expenseSheet(id) {
       if (amount === null) return "Écris un montant, par exemple 120 ou 45,50.";
       if (!isDate(date)) return "Choisis une date.";
       const entry = { date, amount, cat: f.get("cat"), note: f.get("note").trim() };
-      if (old) Object.assign(old, entry);
-      else data.expenses.push({ id: uid(), ...entry });
+      const item = data.expenses.find((x) => x.id === id);
+      if (item) Object.assign(item, entry);
+      else data.expenses.push({ id: id ?? uid(), ...entry });
       state.month = monthOf(date);
     },
     danger: old && "Supprimer la dépense",
@@ -359,11 +480,11 @@ function fixedSheet(id) {
       const amount = parseAmount(f.get("amount"));
       if (!name) return "Donne un nom à cette charge.";
       if (amount === null) return "Écris un montant, par exemple 2500.";
-      if (old) editFixed(data, id, state.month, name, amount, uid());
+      if (data.fixed.some((x) => x.id === id)) editFixed(data, id, state.month, name, amount, uid());
       else data.fixed.push({ id: uid(), name, amount, from: state.month, to: null });
     },
     danger: old && `Arrêter à partir de ${monthName(state.month)}`,
-    onDanger() { stopFixed(data, id, state.month); },
+    onDanger() { if (data.fixed.some((x) => x.id === id)) stopFixed(data, id, state.month); },
   });
 }
 
@@ -377,8 +498,9 @@ function extraSheet(id) {
       const name = f.get("name").trim() || "Autre revenu";
       const amount = parseAmount(f.get("amount"));
       if (amount === null) return "Écris un montant, par exemple 1000.";
-      if (old) Object.assign(old, { name, amount });
-      else data.extras.push({ id: uid(), month: state.month, name, amount });
+      const item = data.extras.find((x) => x.id === id);
+      if (item) Object.assign(item, { name, amount });
+      else data.extras.push({ id: id ?? uid(), month: old?.month ?? state.month, name, amount });
     },
     danger: old && "Supprimer le revenu",
     onDanger() { data.extras = data.extras.filter((x) => x.id !== id); },
@@ -439,11 +561,12 @@ function goalSheet(id) {
       if (target === null) return "Écris le montant à atteindre.";
       if (deadline && !/^\d{4}-(0[1-9]|1[0-2])$/.test(deadline)) return "Écris le mois comme ceci : 2027-06.";
       if (initial === null) return "Le montant déjà de côté n'est pas valide.";
-      if (old) Object.assign(old, { name, target, deadline, initial });
-      else data.goals.push({ id: uid(), name, target, deadline, initial });
+      const item = data.goals.find((x) => x.id === id);
+      if (item) Object.assign(item, { name, target, deadline, initial });
+      else data.goals.push({ id: id ?? uid(), name, target, deadline, initial });
     },
     danger: old && "Supprimer l'objectif (l'argent reste dans ton épargne)",
-    onDanger() { removeGoal(data, id); },
+    onDanger() { if (data.goals.some((x) => x.id === id)) removeGoal(data, id); },
   });
 }
 
@@ -463,16 +586,30 @@ function startSheet() {
 function eraseSheet() {
   sheet({
     title: "Tout effacer",
-    body: "<p>Salaire, charges, dépenses et épargne enregistrés sur cet appareil seront supprimés. Fais d'abord une sauvegarde si tu veux les garder.</p>",
+    body: "<p>Salaire, charges, dépenses et épargne de ton compte seront supprimés, sur tous tes appareils. Fais d'abord une sauvegarde si tu veux les garder.</p>",
     ok: null,
     danger: "Effacer toutes mes données",
     onDanger() { data = emptyData(); state.month = thisMonth(); },
   });
 }
 
+function logoutSheet() {
+  sheet({
+    title: "Se déconnecter",
+    body: store.status === "ok" ? "<p>Tes données restent dans ton compte.</p>"
+      : "<p>Tes derniers changements ne sont pas encore synchronisés. Ils restent sur cet appareil et seront envoyés à ta prochaine connexion.</p>",
+    ok: "Se déconnecter",
+    save: false,
+    onOk() { account.signOut(); },
+  });
+}
+
 function exportData() {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `mon-salaire-${today()}.json` });
+  const name = `mon-salaire-${today()}.json`;
+  const text = JSON.stringify(data, null, 2);
+  if (window.AndroidApp) { window.AndroidApp.save(name, text); return; } // l'application Android demande où ranger le fichier
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   toast("Sauvegarde dans les téléchargements");
@@ -486,7 +623,7 @@ async function importData(file) {
   } catch { toast("Ce fichier n'est pas une sauvegarde de cette application."); return; }
   sheet({
     title: "Restaurer la sauvegarde",
-    body: `<p>Elle contient ${next.expenses.length} dépenses, ${next.fixed.length} charges fixes et ${next.goals.length} objectifs. Elle remplacera les données de cet appareil.</p>`,
+    body: `<p>Elle contient ${next.expenses.length} dépenses, ${next.fixed.length} charges fixes et ${next.goals.length} objectifs. Elle remplacera les données de ton compte.</p>`,
     ok: "Remplacer",
     done: "Sauvegarde restaurée",
     onOk() { data = next; },
@@ -521,6 +658,9 @@ const actions = {
   "edit-goal": (el) => goalSheet(el.dataset.id),
   start: startSheet,
   export: exportData,
+  logout: logoutSheet,
+  forgot: forgotPassword,
+  reload: () => location.reload(),
   import: () => $("#file").click(),
   erase: eraseSheet,
 };
@@ -539,10 +679,30 @@ document.addEventListener("change", (event) => {
 let pressedOutside = false;
 dialog.addEventListener("pointerdown", (event) => { pressedOutside = event.target === dialog; });
 dialog.addEventListener("click", (event) => { if (event.target === dialog && pressedOutside) dialog.close(); });
-// deux onglets ouverts : on relit les données écrites par l'autre
-window.addEventListener("storage", (event) => { if (event.key === KEY) { data = load(); render(); } });
+document.addEventListener("submit", (event) => {
+  if (event.target.id !== "login") return;
+  event.preventDefault();
+  signIn(event.target);
+});
+// deux onglets ouverts : on relit la copie écrite par l'autre
+window.addEventListener("storage", (event) => {
+  if (store && event.key === cacheKey(user.uid) && event.newValue && store.reload()) { data = store.data; render(); }
+});
+// retour du réseau ou dans l'application : on reprend la synchronisation
+window.addEventListener("online", () => store?.retry());
+document.addEventListener("visibilitychange", () => { if (!document.hidden) store?.retry(); });
+// bouton « retour » de l'application Android
+window.gsBack = () => {
+  if (dialog.open) { dialog.close(); return true; }
+  if (store && state.tab !== "mois") { state.tab = "mois"; render(); return true; }
+  return false;
+};
 
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 render();
+connect().then((connected) => {
+  account = connected;
+  account.onUser(userChanged);
+}).catch(() => { connectError = true; render(); });

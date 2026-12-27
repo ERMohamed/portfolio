@@ -1,0 +1,31 @@
+name: APK Mon salaire
+
+on:
+  push:
+    branches: [main]
+    paths: ['android-salaire/**', '.github/workflows/android-salaire.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Compiler l'APK
+        working-directory: android-salaire
+        run: gradle assembleRelease --no-daemon
+      - name: Publier l'APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-salaire/app/build/outputs/apk/release/app-release.apk MonSalaire.apk
+          gh release delete apk-salaire --yes --cleanup-tag || true
+          gh release create apk-salaire MonSalaire.apk --latest=false --title "Mon salaire pour Android" \
+            --notes "Application Android Mon salaire (build ${{ github.run_number }}). Télécharge MonSalaire.apk sur ton téléphone et ouvre-le pour l'installer."

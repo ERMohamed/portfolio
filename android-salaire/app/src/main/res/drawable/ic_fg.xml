@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- le salaire en quatre parts, aux couleurs des billets -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#2F5DA8" android:pathData="M35,40a7,7 0 0 1 7,-7h24a7,7 0 0 1 7,7v3.8h-38z" />
+    <path android:fillColor="#A65A24" android:pathData="M35,45.3h38v7.2h-38z" />
+    <path android:fillColor="#2E7D4F" android:pathData="M35,54h38v7.2h-38z" />
+    <path android:fillColor="#6B4C9A" android:pathData="M35,62.7h38v5.3a7,7 0 0 1 -7,7h-24a7,7 0 0 1 -7,-7z" />
+</vector>
