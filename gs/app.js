@@ -1,0 +1,548 @@
+import {
+  CATS, emptyData, normalize, sum, monthOf, addMonths, salaryFor, extrasFor, fixedFor, expensesFor, movesFor,
+  summary, setSalary, editFixed, stopFixed, goalBalance, freeSavings, totalSavings, removeGoal, monthlyNeeded,
+} from "./model.js";
+
+const KEY = "gs-data";
+const $ = (s, el = document) => el.querySelector(s);
+const view = $("#app");
+const dialog = $("#sheet");
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const pad = (n) => String(n).padStart(2, "0");
+const today = () => { const t = new Date(); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
+const thisMonth = () => monthOf(today());
+const whole = new Intl.NumberFormat("fr-FR");
+const cents = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function money(v) {
+  const n = Math.round(v * 100) / 100;
+  return `${(Number.isInteger(n) ? whole : cents).format(n)}\u00a0DH`;
+}
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const toDate = (s) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10) || 1));
+const monthName = (m, options = { month: "long", year: "numeric" }) => new Intl.DateTimeFormat("fr-FR", options).format(toDate(m));
+const dayName = (d) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" }).format(toDate(d));
+
+// « 8 500,50 » comme « 8500.5 » ; null si ce n'est pas un montant
+function parseAmount(text, { zero = false } = {}) {
+  let t = String(text ?? "").replace(/\s/g, "");
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, ""); // « 8.500 » = huit mille cinq cents
+  t = t.replace(",", ".");
+  if (!t) return null;
+  const v = Number(t);
+  if (!Number.isFinite(v) || v < 0 || (!zero && v === 0) || v > 1e9) return null;
+  return Math.round(v * 100) / 100;
+}
+
+// ---------- données (sur cet appareil seulement) ----------
+function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch { return emptyData(); }
+  if (!raw) return emptyData();
+  try { return normalize(JSON.parse(raw)); }
+  catch {
+    try { localStorage.setItem(`${KEY}-illisible-${Date.now()}`, raw); } catch { /* rien à faire */ }
+    return emptyData();
+  }
+}
+let data = load();
+const state = { tab: "mois", month: thisMonth() };
+
+function commit(message) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+    navigator.storage?.persist?.().catch(() => {});
+  } catch { message = "Impossible d'enregistrer sur cet appareil."; }
+  render();
+  if (message) toast(message);
+}
+
+let toastTimer = 0;
+function toast(message) {
+  const t = $("#toast");
+  t.textContent = message;
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 2600);
+}
+
+// ---------- écran du mois ----------
+const monthNav = () => `
+  <header class="top">
+    <button class="step" data-action="prev" aria-label="Mois précédent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+    <h1>${cap(monthName(state.month))}</h1>
+    <button class="step" data-action="next" aria-label="Mois suivant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+  </header>
+  ${state.month !== thisMonth() ? `<button class="link back" data-action="now">Revenir à ${monthName(thisMonth())}</button>` : ""}`;
+
+// Le salaire découpé : chaque part a la hauteur de son montant
+function stack(s) {
+  const part = (kind, label, v) => (v > 0 ? `<div class="part ${kind}" style="--v:${v}"><span>${label}</span><b>${money(v)}</b></div>` : "");
+  const rest = s.rest >= 0
+    ? `<div class="part rest" style="--v:${s.rest}"><span>Il te reste</span><b>${money(s.rest)}</b>${s.saved < 0 ? `<small>en comptant ${money(-s.saved)} retirés de l'épargne</small>` : ""}</div>`
+    : `<div class="part over" style="--v:${-s.rest}"><span>Tu dépasses tes revenus de</span><b>${money(-s.rest)}</b></div>`;
+  return `<div class="stack">${part("fixed", "Charges fixes", s.fixed)}${part("spent", "Dépenses", s.spent)}${part("saved", "Épargne", s.saved)}${rest}</div>`;
+}
+
+function monthView() {
+  const s = summary(data, state.month);
+  const extras = extrasFor(data, state.month);
+  const fixed = fixedFor(data, state.month);
+  const paid = new Set(data.paid[state.month] || []);
+  const paidCount = fixed.filter((f) => paid.has(f.id)).length;
+  const expenses = expensesFor(data, state.month).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const byCat = Object.entries(expenses.reduce((m, e) => ((m[e.cat] = (m[e.cat] || 0) + e.amount), m), {})).sort((a, b) => b[1] - a[1]);
+  const empty = !s.income && !s.fixed && !s.spent && !s.saved;
+
+  const hero = empty
+    ? `<section class="start">
+        <div class="stack ghost" aria-hidden="true">
+          <div class="part fixed" style="--v:3"><span>Charges fixes</span></div>
+          <div class="part spent" style="--v:2"><span>Dépenses</span></div>
+          <div class="part saved" style="--v:2"><span>Épargne</span></div>
+          <div class="part rest" style="--v:3"><span>Il te reste</span></div>
+        </div>
+        <h2>Commence par ton salaire</h2>
+        <p>Il sert de base à tout le reste : charges, dépenses et épargne.</p>
+        <button class="btn" data-action="salary">Ajouter mon salaire</button>
+        <p class="note">Tes montants restent sur cet appareil.</p>
+      </section>`
+    : `<section class="hero">
+        <p class="income"><span>Revenus <strong>${money(s.income)}</strong></span>
+          <button class="link" data-action="salary">${s.salary ? "Modifier le salaire" : "Ajouter le salaire"}</button></p>
+        ${stack(s)}
+      </section>`;
+
+  return `${monthNav()}
+  <div class="cols">
+    ${hero}
+    <div>
+      <section>
+        <div class="head"><h2>Charges fixes</h2><button class="link" data-action="add-fixed">Ajouter</button></div>
+        ${fixed.length ? `<ul class="rows">${fixed.map((f) => `
+          <li class="row">
+            <button class="check" role="checkbox" aria-checked="${paid.has(f.id)}" aria-label="${esc(f.name)} : payée" data-action="paid" data-id="${esc(f.id)}"></button>
+            <button class="line" data-action="edit-fixed" data-id="${esc(f.id)}"><span>${esc(f.name)}</span><b>${money(f.amount)}</b></button>
+          </li>`).join("")}</ul>
+          <p class="note">${paidCount} sur ${fixed.length} ${paidCount > 1 ? "payées" : "payée"}. Coche une charge quand elle est réglée.</p>`
+    : `<p class="empty">Loyer, crédit, internet : ajoute-les une fois, elles reviennent chaque mois.</p>`}
+      </section>
+
+      <section>
+        <div class="head"><h2>Dépenses</h2><button class="link" data-action="add-expense">Ajouter</button></div>
+        ${expenses.length ? `
+          <ul class="cats">${byCat.map(([cat, v]) => `<li><span>${CATS[cat]}</span><b>${money(Math.round(v * 100) / 100)}</b><i style="width:${(v / byCat[0][1]) * 100}%"></i></li>`).join("")}</ul>
+          <ul class="rows">${expenses.map((e) => `
+            <li class="row"><button class="line" data-action="edit-expense" data-id="${esc(e.id)}">
+              <span>${esc(e.note || CATS[e.cat])}<small>${dayName(e.date)}${e.note ? `, ${CATS[e.cat].toLowerCase()}` : ""}</small></span><b>${money(e.amount)}</b>
+            </button></li>`).join("")}</ul>`
+    : `<p class="empty">Aucune dépense ce mois-ci. Note-les au fur et à mesure, avec leur catégorie.</p>`}
+      </section>
+
+      <section>
+        <div class="head"><h2>Autres revenus</h2><button class="link" data-action="add-extra">Ajouter</button></div>
+        ${extras.length ? `<ul class="rows">${extras.map((x) => `
+          <li class="row"><button class="line" data-action="edit-extra" data-id="${esc(x.id)}"><span>${esc(x.name)}</span><b>${money(x.amount)}</b></button></li>`).join("")}</ul>`
+    : `<p class="empty">Prime, remboursement, travail en plus : ils s'ajoutent au salaire du mois.</p>`}
+      </section>
+    </div>
+  </div>`;
+}
+
+// ---------- épargne ----------
+function goalItem(g) {
+  const balance = goalBalance(data, g);
+  const pct = g.target > 0 ? Math.max(0, Math.min(100, Math.floor((balance / g.target) * 100))) : 0;
+  const need = monthlyNeeded(data, g, thisMonth());
+  let hint = `Il manque ${money(Math.max(0, g.target - balance))}`;
+  if (balance >= g.target) hint = "Objectif atteint";
+  else if (g.deadline && g.deadline < thisMonth()) hint = `Date dépassée, il manque ${money(g.target - balance)}`;
+  else if (need) hint = `${money(need)} par mois jusqu'à ${monthName(g.deadline)}`;
+  return `<article class="goal">
+    <button class="line" data-action="edit-goal" data-id="${esc(g.id)}"><span>${esc(g.name)}</span><b>${money(balance)}<small>sur ${money(g.target)}</small></b></button>
+    <div class="bar" role="progressbar" aria-label="${esc(g.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+    <p><span>${pct}\u00a0%</span><span>${hint}</span></p>
+  </article>`;
+}
+
+function savingsView() {
+  const total = totalSavings(data);
+  const month = sum(movesFor(data, thisMonth()));
+  const moves = [...data.moves].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 40);
+  const goalName = (id) => data.goals.find((g) => g.id === id)?.name ?? "Sans objectif";
+  return `<header class="top"><h1>Épargne</h1></header>
+  <div class="cols">
+    <section class="total">
+      <span>Mis de côté en tout</span>
+      <b>${money(total)}</b>
+      <p>${month ? `${month > 0 ? "+" : "−"}${money(Math.abs(month))} ce mois-ci` : "Rien de nouveau ce mois-ci"}</p>
+      <div class="duo"><button class="btn" data-action="deposit">Mettre de côté</button><button class="btn ghost" data-action="withdraw">Retirer</button></div>
+    </section>
+    <div>
+      <section>
+        <div class="head"><h2>Objectifs</h2><button class="link" data-action="new-goal">Nouvel objectif</button></div>
+        ${data.goals.length ? data.goals.map(goalItem).join("")
+    : `<p class="empty">Un voyage, une voiture, une réserve pour les imprévus : donne un montant à chaque projet.</p>`}
+        <p class="free"><span>Sans objectif</span><b>${money(freeSavings(data))}</b></p>
+        <button class="link" data-action="start">Indiquer l'épargne que j'avais déjà</button>
+      </section>
+      <section>
+        <h2>Mouvements</h2>
+        ${moves.length ? `<ul class="rows">${moves.map((x) => `
+          <li class="row"><button class="line" data-action="edit-move" data-id="${esc(x.id)}">
+            <span>${esc(goalName(x.goalId))}<small>${dayName(x.date)}${x.note ? `, ${esc(x.note)}` : ""}</small></span>
+            <b class="${x.amount > 0 ? "in" : "out"}">${x.amount > 0 ? "+" : "−"}${money(Math.abs(x.amount))}</b>
+          </button></li>`).join("")}</ul>`
+    : `<p class="empty">Ce que tu mets de côté ou retires apparaît ici.</p>`}
+      </section>
+    </div>
+  </div>`;
+}
+
+// ---------- historique ----------
+function historyView() {
+  const end = state.month > thisMonth() ? state.month : thisMonth();
+  const list = Array.from({ length: 6 }, (_, i) => addMonths(end, i - 5)).map((m) => ({ m, s: summary(data, m) }));
+  const height = (s) => s.fixed + s.spent + Math.max(0, s.saved) + Math.max(0, s.rest);
+  const max = Math.max(1, ...list.map(({ s }) => height(s)));
+  const seg = (kind, v) => (v > 0 ? `<i class="${kind}" style="height:${(v / max) * 100}%"></i>` : "");
+  const used = list.filter(({ s }) => s.income || s.fixed || s.spent || s.saved).reverse();
+  return `<header class="top"><h1>Historique</h1></header>
+  <section>
+    <div class="chart">${list.map(({ m, s }) => `
+      <button class="col ${s.rest < 0 ? "over" : ""}" data-action="open-month" data-m="${m}" aria-label="Ouvrir ${monthName(m)}">
+        <span class="bars">${seg("fixed", s.fixed)}${seg("spent", s.spent)}${seg("saved", s.saved)}${seg("rest", s.rest)}</span>
+        <span>${monthName(m, { month: "short" })}</span>
+      </button>`).join("")}</div>
+    <p class="legend"><span><i class="fixed"></i>Charges fixes</span><span><i class="spent"></i>Dépenses</span><span><i class="saved"></i>Épargne</span><span><i class="rest"></i>Reste</span></p>
+  </section>
+  <section>
+    ${used.length ? `<ul class="rows">${used.map(({ m, s }) => `
+      <li class="row"><button class="line" data-action="open-month" data-m="${m}">
+        <span>${cap(monthName(m))}<small>Dépensé ${money(Math.round((s.fixed + s.spent) * 100) / 100)}, ${s.saved < 0 ? `retiré ${money(-s.saved)}` : `épargné ${money(s.saved)}`}</small></span>
+        <b class="${s.rest < 0 ? "out" : ""}">${s.rest < 0 ? "−" : ""}${money(Math.abs(s.rest))}<small>${s.rest < 0 ? "en trop" : "de reste"}</small></b>
+      </button></li>`).join("")}</ul>`
+    : `<p class="empty">Les mois apparaissent ici dès que tu as ajouté ton salaire ou une dépense.</p>`}
+  </section>`;
+}
+
+// ---------- réglages ----------
+function settingsView() {
+  const salary = salaryFor(data, thisMonth());
+  return `<header class="top"><h1>Réglages</h1></header>
+  <section>
+    <h2>Salaire</h2>
+    <p>${salary ? `${money(salary)} par mois` : "Pas encore indiqué"}</p>
+    <button class="btn ghost" data-action="salary-now">Modifier mon salaire</button>
+  </section>
+  <section>
+    <h2>Sauvegarde</h2>
+    <p>Tes données sont enregistrées dans ce navigateur, sur cet appareil. Fais une sauvegarde de temps en temps : sans elle, tout est perdu si les données du navigateur sont effacées. Elle sert aussi à passer d'un appareil à l'autre.</p>
+    <div class="duo column"><button class="btn" data-action="export">Sauvegarder mes données</button><button class="btn ghost" data-action="import">Restaurer une sauvegarde</button></div>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </section>
+  <section>
+    <h2>Sur l'écran d'accueil</h2>
+    <p>Dans Chrome, ouvre le menu ⋮ puis « Ajouter à l'écran d'accueil ». L'application s'ouvre alors comme les autres, même sans connexion.</p>
+  </section>
+  <section><button class="link danger" data-action="erase">Tout effacer</button></section>`;
+}
+
+function render() {
+  const a = document.activeElement;
+  const keep = view.contains(a) && a.dataset.action
+    ? `[data-action="${a.dataset.action}"]${a.dataset.id ? `[data-id="${CSS.escape(a.dataset.id)}"]` : ""}`
+    : "";
+  view.dataset.tab = state.tab;
+  view.innerHTML = { mois: monthView, epargne: savingsView, historique: historyView, reglages: settingsView }[state.tab]();
+  if (keep) $(keep, view)?.focus({ preventScroll: true });
+  for (const b of document.querySelectorAll("#tabs button")) {
+    if (b.dataset.tab === state.tab) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
+  $("#fab").hidden = state.tab !== "mois" || !!$(".start", view);
+}
+
+// ---------- fiches de saisie ----------
+const amountField = (value = "", label = "Montant (DH)", name = "amount") =>
+  `<label class="field">${label}<input name="${name}" inputmode="decimal" autocomplete="off" value="${esc(String(value).replace(".", ","))}"></label>`;
+const textField = (name, label, value = "", max = 80) =>
+  `<label class="field">${label}<input name="${name}" type="text" autocomplete="off" maxlength="${max}" value="${esc(value)}"></label>`;
+const dateField = (value) => `<label class="field">Date<input name="date" type="date" value="${esc(value)}"></label>`;
+const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+// onOk renvoie un message d'erreur, ou rien quand tout est bon
+function sheet({ title, body, ok = "Enregistrer", onOk, danger, onDanger, done }) {
+  dialog.innerHTML = `<form novalidate>
+    <h2>${title}</h2>
+    ${body}
+    <p class="err" role="alert"></p>
+    <div class="duo"><button type="button" class="btn ghost" data-close>Annuler</button>${ok ? `<button type="submit" class="btn">${ok}</button>` : ""}</div>
+    ${danger ? `<button type="button" class="link danger" data-danger>${danger}</button>` : ""}
+  </form>`;
+  const form = $("form", dialog);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!onOk) return;
+    const error = onOk(new FormData(form));
+    if (error) { $(".err", form).textContent = error; return; }
+    dialog.close();
+    commit(done);
+  });
+  $("[data-close]", form).addEventListener("click", () => dialog.close());
+  const del = $("[data-danger]", form);
+  del?.addEventListener("click", () => {
+    if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "Appuie encore pour confirmer"; return; }
+    onDanger();
+    dialog.close();
+    commit();
+  });
+  dialog.showModal();
+  $("input, select", form)?.focus();
+}
+
+function salarySheet(month) {
+  sheet({
+    title: "Salaire",
+    body: `${amountField(salaryFor(data, month) || "", "Salaire net par mois (DH)")}
+      <fieldset class="choice"><legend>Ce montant vaut</legend>
+        <label><input type="radio" name="scope" value="from" checked> à partir de ${monthName(month)}</label>
+        <label><input type="radio" name="scope" value="one"> seulement pour ${monthName(month)}</label>
+      </fieldset>`,
+    done: "Salaire enregistré",
+    onOk(f) {
+      const amount = parseAmount(f.get("amount"), { zero: true });
+      if (amount === null) return "Écris un montant, par exemple 8500.";
+      if (f.get("scope") === "one") data.overrides[month] = amount;
+      else setSalary(data, month, amount);
+    },
+  });
+}
+
+function expenseSheet(id) {
+  const old = data.expenses.find((x) => x.id === id);
+  sheet({
+    title: old ? "Modifier la dépense" : "Nouvelle dépense",
+    body: `${amountField(old?.amount)}
+      <fieldset class="chips"><legend>Catégorie</legend>${Object.entries(CATS).map(([key, name]) =>
+    `<label><input type="radio" name="cat" value="${key}" ${key === (old?.cat ?? "courses") ? "checked" : ""}><span>${name}</span></label>`).join("")}</fieldset>
+      ${textField("note", "Note (facultatif)", old?.note, 120)}
+      ${dateField(old?.date ?? (state.month === thisMonth() ? today() : `${state.month}-01`))}`,
+    ok: old ? "Enregistrer" : "Ajouter",
+    done: old ? "Dépense modifiée" : "Dépense ajoutée",
+    onOk(f) {
+      const amount = parseAmount(f.get("amount"));
+      const date = f.get("date");
+      if (amount === null) return "Écris un montant, par exemple 120 ou 45,50.";
+      if (!isDate(date)) return "Choisis une date.";
+      const entry = { date, amount, cat: f.get("cat"), note: f.get("note").trim() };
+      if (old) Object.assign(old, entry);
+      else data.expenses.push({ id: uid(), ...entry });
+      state.month = monthOf(date);
+    },
+    danger: old && "Supprimer la dépense",
+    onDanger() { data.expenses = data.expenses.filter((x) => x.id !== id); },
+  });
+}
+
+function fixedSheet(id) {
+  const old = data.fixed.find((x) => x.id === id);
+  sheet({
+    title: old ? "Modifier la charge" : "Nouvelle charge fixe",
+    body: `${textField("name", "Nom (loyer, crédit, internet)", old?.name)}
+      ${amountField(old?.amount, "Montant par mois (DH)")}
+      <p class="note">${old ? `Le changement vaut à partir de ${monthName(state.month)}, les mois d'avant ne bougent pas.` : `Elle sera comptée chaque mois à partir de ${monthName(state.month)}.`}</p>`,
+    ok: old ? "Enregistrer" : "Ajouter",
+    onOk(f) {
+      const name = f.get("name").trim();
+      const amount = parseAmount(f.get("amount"));
+      if (!name) return "Donne un nom à cette charge.";
+      if (amount === null) return "Écris un montant, par exemple 2500.";
+      if (old) editFixed(data, id, state.month, name, amount, uid());
+      else data.fixed.push({ id: uid(), name, amount, from: state.month, to: null });
+    },
+    danger: old && `Arrêter à partir de ${monthName(state.month)}`,
+    onDanger() { stopFixed(data, id, state.month); },
+  });
+}
+
+function extraSheet(id) {
+  const old = data.extras.find((x) => x.id === id);
+  sheet({
+    title: old ? "Modifier le revenu" : "Autre revenu",
+    body: `${textField("name", "Nom (prime, remboursement)", old?.name)}${amountField(old?.amount)}`,
+    ok: old ? "Enregistrer" : "Ajouter",
+    onOk(f) {
+      const name = f.get("name").trim() || "Autre revenu";
+      const amount = parseAmount(f.get("amount"));
+      if (amount === null) return "Écris un montant, par exemple 1000.";
+      if (old) Object.assign(old, { name, amount });
+      else data.extras.push({ id: uid(), month: state.month, name, amount });
+    },
+    danger: old && "Supprimer le revenu",
+    onDanger() { data.extras = data.extras.filter((x) => x.id !== id); },
+  });
+}
+
+function moveSheet(sign) {
+  sheet({
+    title: sign > 0 ? "Mettre de côté" : "Retirer de l'épargne",
+    body: `${amountField()}
+      <label class="field">${sign > 0 ? "Pour" : "Depuis"}<select name="goal"><option value="">Sans objectif</option>${data.goals.map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select></label>
+      ${textField("note", "Note (facultatif)", "", 120)}
+      ${dateField(today())}`,
+    ok: sign > 0 ? "Mettre de côté" : "Retirer",
+    done: sign > 0 ? "Montant mis de côté" : "Montant retiré",
+    onOk(f) {
+      const amount = parseAmount(f.get("amount"));
+      const date = f.get("date");
+      const goalId = f.get("goal");
+      if (amount === null) return "Écris un montant, par exemple 500.";
+      if (!isDate(date)) return "Choisis une date.";
+      if (sign < 0) {
+        const goal = data.goals.find((g) => g.id === goalId);
+        const available = goal ? goalBalance(data, goal) : freeSavings(data);
+        if (amount > available) return `Il n'y a que ${money(available)} à cet endroit.`;
+      }
+      data.moves.push({ id: uid(), date, goalId, amount: sign * amount, note: f.get("note").trim() });
+    },
+  });
+}
+
+function moveInfoSheet(id) {
+  const x = data.moves.find((m) => m.id === id);
+  sheet({
+    title: x.amount > 0 ? "Mis de côté" : "Retrait",
+    body: `<p><strong>${money(Math.abs(x.amount))}</strong> le ${dayName(x.date)}</p>`,
+    ok: null,
+    danger: "Supprimer ce mouvement",
+    onDanger() { data.moves = data.moves.filter((m) => m.id !== id); },
+  });
+}
+
+function goalSheet(id) {
+  const old = data.goals.find((x) => x.id === id);
+  sheet({
+    title: old ? "Modifier l'objectif" : "Nouvel objectif",
+    body: `${textField("name", "Nom du projet", old?.name)}
+      ${amountField(old?.target, "Montant à atteindre (DH)", "target")}
+      <label class="field">Pour quand (facultatif)<input name="deadline" type="month" value="${esc(old?.deadline ?? "")}" placeholder="2027-06"></label>
+      ${amountField(old ? old.initial : "", "Déjà de côté pour ce projet (DH)", "initial")}`,
+    ok: old ? "Enregistrer" : "Créer",
+    onOk(f) {
+      const name = f.get("name").trim();
+      const target = parseAmount(f.get("target"));
+      const deadline = f.get("deadline").trim();
+      const initial = f.get("initial").trim() ? parseAmount(f.get("initial"), { zero: true }) : 0;
+      if (!name) return "Donne un nom au projet.";
+      if (target === null) return "Écris le montant à atteindre.";
+      if (deadline && !/^\d{4}-(0[1-9]|1[0-2])$/.test(deadline)) return "Écris le mois comme ceci : 2027-06.";
+      if (initial === null) return "Le montant déjà de côté n'est pas valide.";
+      if (old) Object.assign(old, { name, target, deadline, initial });
+      else data.goals.push({ id: uid(), name, target, deadline, initial });
+    },
+    danger: old && "Supprimer l'objectif (l'argent reste dans ton épargne)",
+    onDanger() { removeGoal(data, id); },
+  });
+}
+
+function startSheet() {
+  sheet({
+    title: "Épargne déjà de côté",
+    body: `${amountField(data.start || "", "Montant sans objectif, d'avant l'application (DH)")}
+      <p class="note">Ce montant compte dans ton épargne, pas dans les dépenses du mois.</p>`,
+    onOk(f) {
+      const amount = parseAmount(f.get("amount"), { zero: true });
+      if (amount === null) return "Écris un montant, par exemple 10000.";
+      data.start = amount;
+    },
+  });
+}
+
+function eraseSheet() {
+  sheet({
+    title: "Tout effacer",
+    body: "<p>Salaire, charges, dépenses et épargne enregistrés sur cet appareil seront supprimés. Fais d'abord une sauvegarde si tu veux les garder.</p>",
+    ok: null,
+    danger: "Effacer toutes mes données",
+    onDanger() { data = emptyData(); state.month = thisMonth(); },
+  });
+}
+
+function exportData() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `mon-salaire-${today()}.json` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast("Sauvegarde dans les téléchargements");
+}
+
+async function importData(file) {
+  let next;
+  try {
+    if (file.size > 5_000_000) throw new Error("trop gros");
+    next = normalize(JSON.parse(await file.text()));
+  } catch { toast("Ce fichier n'est pas une sauvegarde de cette application."); return; }
+  sheet({
+    title: "Restaurer la sauvegarde",
+    body: `<p>Elle contient ${next.expenses.length} dépenses, ${next.fixed.length} charges fixes et ${next.goals.length} objectifs. Elle remplacera les données de cet appareil.</p>`,
+    ok: "Remplacer",
+    done: "Sauvegarde restaurée",
+    onOk() { data = next; },
+  });
+}
+
+// ---------- actions ----------
+const actions = {
+  tab: (el) => { state.tab = el.dataset.tab; render(); window.scrollTo(0, 0); },
+  prev: () => { state.month = addMonths(state.month, -1); render(); },
+  next: () => { state.month = addMonths(state.month, 1); render(); },
+  now: () => { state.month = thisMonth(); render(); },
+  "open-month": (el) => { state.month = el.dataset.m; state.tab = "mois"; render(); window.scrollTo(0, 0); },
+  salary: () => salarySheet(state.month),
+  "salary-now": () => salarySheet(thisMonth()),
+  "add-expense": () => expenseSheet(),
+  "edit-expense": (el) => expenseSheet(el.dataset.id),
+  "add-fixed": () => fixedSheet(),
+  "edit-fixed": (el) => fixedSheet(el.dataset.id),
+  paid: (el) => {
+    const list = new Set(data.paid[state.month] || []);
+    if (!list.delete(el.dataset.id)) list.add(el.dataset.id);
+    data.paid[state.month] = [...list];
+    commit();
+  },
+  "add-extra": () => extraSheet(),
+  "edit-extra": (el) => extraSheet(el.dataset.id),
+  deposit: () => moveSheet(1),
+  withdraw: () => moveSheet(-1),
+  "edit-move": (el) => moveInfoSheet(el.dataset.id),
+  "new-goal": () => goalSheet(),
+  "edit-goal": (el) => goalSheet(el.dataset.id),
+  start: startSheet,
+  export: exportData,
+  import: () => $("#file").click(),
+  erase: eraseSheet,
+};
+
+document.addEventListener("click", (event) => {
+  const el = event.target.closest("[data-action]");
+  if (el) actions[el.dataset.action]?.(el);
+});
+document.addEventListener("change", (event) => {
+  if (event.target.id !== "file") return;
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (file) importData(file);
+});
+// toucher le fond ferme la fiche (mais pas une sélection de texte qui déborde)
+let pressedOutside = false;
+dialog.addEventListener("pointerdown", (event) => { pressedOutside = event.target === dialog; });
+dialog.addEventListener("click", (event) => { if (event.target === dialog && pressedOutside) dialog.close(); });
+// deux onglets ouverts : on relit les données écrites par l'autre
+window.addEventListener("storage", (event) => { if (event.key === KEY) { data = load(); render(); } });
+
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+render();
