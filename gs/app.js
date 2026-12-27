@@ -91,6 +91,7 @@ function toast(message) {
 }
 
 // ---------- écran du mois ----------
+const trash = (action, id, name) => `<button class="del" data-action="${action}" data-id="${esc(id)}" aria-label="Supprimer ${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>`;
 const monthNav = () => `
   <header class="top">
     <button class="step" data-action="prev" aria-label="Mois précédent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -150,6 +151,7 @@ function monthView() {
           <li class="row${f.saving ? " saving" : ""}">
             <button class="check" role="checkbox" aria-checked="${paid.has(f.id)}" aria-label="${esc(f.name)} : ${f.saving ? "mise de côté" : "payée"}" data-action="paid" data-id="${esc(f.id)}"></button>
             <button class="line" data-action="edit-fixed" data-id="${esc(f.id)}"><span>${esc(f.name)}${f.saving ? `<small class="tag">Épargne${goalOf(f.goalId) ? `, ${esc(goalOf(f.goalId).name)}` : ""}</small>` : ""}</span><b>${money(f.amount)}</b></button>
+            ${trash("del-fixed", f.id, f.name)}
           </li>`).join("")}</ul>
           <p class="note">${paidCount} sur ${fixed.length} ${done}. ${mixed ? "Coche une ligne quand elle est payée ou mise de côté." : "Coche une charge quand elle est réglée."}</p>`
     : `<p class="empty">Loyer, crédit, internet ou épargne du mois : ajoute la ligne une fois, elle revient chaque mois.</p>`}
@@ -162,14 +164,14 @@ function monthView() {
           <ul class="rows">${expenses.map((e) => `
             <li class="row"><button class="line" data-action="edit-expense" data-id="${esc(e.id)}">
               <span>${esc(e.note || CATS[e.cat])}<small>${dayName(e.date)}${e.note ? `, ${CATS[e.cat].toLowerCase()}` : ""}</small></span><b>${money(e.amount)}</b>
-            </button></li>`).join("")}</ul>`
+            </button>${trash("del-expense", e.id, e.note || CATS[e.cat])}</li>`).join("")}</ul>`
     : `<p class="empty">Aucune dépense ce mois-ci. Note-les au fur et à mesure, avec leur catégorie.</p>`}
       </section>
 
       <section>
         <div class="head"><h2>Autres revenus</h2><button class="link" data-action="add-extra">Ajouter</button></div>
         ${extras.length ? `<ul class="rows">${extras.map((x) => `
-          <li class="row"><button class="line" data-action="edit-extra" data-id="${esc(x.id)}"><span>${esc(x.name)}</span><b>${money(x.amount)}</b></button></li>`).join("")}</ul>`
+          <li class="row"><button class="line" data-action="edit-extra" data-id="${esc(x.id)}"><span>${esc(x.name)}</span><b>${money(x.amount)}</b></button>${trash("del-extra", x.id, x.name)}</li>`).join("")}</ul>`
     : `<p class="empty">Prime, remboursement, travail en plus : ils s'ajoutent au salaire du mois.</p>`}
       </section>
     </div>
@@ -404,12 +406,12 @@ const dateField = (value) => `<label class="field">Date<input name="date" type="
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
 
 // onOk renvoie un message d'erreur, ou rien quand tout est bon
-function sheet({ title, body, ok = "Enregistrer", onOk, danger, onDanger, done, save = true }) {
+function sheet({ title, body, ok = "Enregistrer", onOk, danger, onDanger, done, save = true, red = false }) {
   dialog.innerHTML = `<form novalidate>
     <h2>${title}</h2>
     ${body}
     <p class="err" role="alert"></p>
-    <div class="duo"><button type="button" class="btn ghost" data-close>Annuler</button>${ok ? `<button type="submit" class="btn">${ok}</button>` : ""}</div>
+    <div class="duo"><button type="button" class="btn ghost" data-close>Annuler</button>${ok ? `<button type="submit" class="btn${red ? " red" : ""}">${ok}</button>` : ""}</div>
     ${danger ? `<button type="button" class="link danger" data-danger>${danger}</button>` : ""}
   </form>`;
   const form = $("form", dialog);
@@ -430,7 +432,9 @@ function sheet({ title, body, ok = "Enregistrer", onOk, danger, onDanger, done, 
     commit();
   });
   dialog.showModal();
-  $("input, select", form)?.focus();
+  // ligne déjà enregistrée : pas de clavier d'office, il cacherait le bas de la fiche
+  if (danger) { const heading = $("h2", form); heading.tabIndex = -1; heading.focus(); }
+  else $("input, select", form)?.focus();
 }
 
 function salarySheet(month) {
@@ -511,13 +515,40 @@ function fixedSheet(id) {
       if (saving) message = (data.paid[state.month] || []).includes(line) ? "Comptée dans ton épargne" : "Coche-la quand l'argent est de côté";
     },
     done: () => message,
-    danger: old && `Arrêter à partir de ${monthName(state.month)}`,
+    danger: old && (old.from < state.month ? `Supprimer à partir de ${monthName(state.month)}` : "Supprimer la charge"),
     onDanger() { if (data.fixed.some((x) => x.id === id)) stopFixed(data, id, state.month); },
   });
   const extra = $(".if-saving", dialog);
   $("form", dialog).addEventListener("change", (event) => {
     if (event.target.name === "kind") extra.hidden = event.target.value !== "save";
   });
+}
+
+// confirmations des poubelles de la liste
+function removeSheet(title, body, done, remove) {
+  sheet({ title, body, ok: "Supprimer", red: true, done, onOk() { remove(); } });
+}
+function removeExpense(id) {
+  const x = data.expenses.find((e) => e.id === id);
+  if (!x) return;
+  removeSheet("Supprimer la dépense ?", `<p><strong>${money(x.amount)}</strong>, ${esc(x.note || CATS[x.cat])}, ${dayName(x.date)}</p>`,
+    "Dépense supprimée", () => { data.expenses = data.expenses.filter((e) => e.id !== id); });
+}
+function removeExtra(id) {
+  const x = data.extras.find((e) => e.id === id);
+  if (!x) return;
+  removeSheet("Supprimer le revenu ?", `<p><strong>${money(x.amount)}</strong>, ${esc(x.name)}</p>`,
+    "Revenu supprimé", () => { data.extras = data.extras.filter((e) => e.id !== id); });
+}
+function removeFixed(id) {
+  const f = data.fixed.find((x) => x.id === id);
+  if (!f) return;
+  const month = state.month;
+  const ticked = f.saving && (data.paid[month] || []).includes(id);
+  removeSheet("Supprimer la charge ?", `<p><strong>${money(f.amount)}</strong> par mois, ${esc(f.name)}</p>
+      ${f.from < month ? `<p class="note">Elle disparaît à partir de ${monthName(month)}. Les mois d'avant la gardent.</p>` : ""}
+      ${ticked ? `<p class="note">Le montant coché pour ${monthName(month)} sort aussi de ton épargne.</p>` : ""}`,
+    "Charge supprimée", () => { if (data.fixed.some((x) => x.id === id)) stopFixed(data, id, month); });
 }
 
 function extraSheet(id) {
@@ -687,6 +718,9 @@ const actions = {
   "edit-expense": (el) => expenseSheet(el.dataset.id),
   "add-fixed": () => fixedSheet(),
   "edit-fixed": (el) => fixedSheet(el.dataset.id),
+  "del-fixed": (el) => removeFixed(el.dataset.id),
+  "del-expense": (el) => removeExpense(el.dataset.id),
+  "del-extra": (el) => removeExtra(el.dataset.id),
   paid: (el) => {
     const { id } = el.dataset;
     const list = new Set(data.paid[state.month] || []);
