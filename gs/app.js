@@ -1,6 +1,7 @@
 import {
   CATS, emptyData, normalize, sum, monthOf, addMonths, salaryFor, extrasFor, fixedFor, expensesFor, movesFor,
-  summary, setSalary, editFixed, stopFixed, goalBalance, freeSavings, totalSavings, removeGoal, monthlyNeeded,
+  summary, setSalary, fixedLine, editFixed, stopFixed, savingsEntries, goalBalance, freeSavings, totalSavings,
+  removeGoal, monthlyNeeded,
 } from "./model.js";
 import { connect } from "./account.js";
 import { openStore, cacheKey } from "./store.js";
@@ -46,6 +47,9 @@ let user; // undefined : on vérifie ; null : déconnecté
 let store = null;
 let data = emptyData();
 const state = { tab: "mois", month: thisMonth() };
+
+const goalOf = (id) => data.goals.find((g) => g.id === id);
+const goalOptions = (selected) => `<option value="">Sans objectif</option>${data.goals.map((g) => `<option value="${esc(g.id)}" ${g.id === selected ? "selected" : ""}>${esc(g.name)}</option>`).join("")}`;
 
 function commit(message) {
   store.data = data;
@@ -110,6 +114,8 @@ function monthView() {
   const fixed = fixedFor(data, state.month);
   const paid = new Set(data.paid[state.month] || []);
   const paidCount = fixed.filter((f) => paid.has(f.id)).length;
+  const mixed = fixed.some((f) => f.saving); // des lignes « épargne » parmi les charges
+  const done = `${mixed ? "réglée" : "payée"}${paidCount > 1 ? "s" : ""}`;
   const expenses = expensesFor(data, state.month).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const byCat = Object.entries(expenses.reduce((m, e) => ((m[e.cat] = (m[e.cat] || 0) + e.amount), m), {})).sort((a, b) => b[1] - a[1]);
   const empty = !s.income && !s.fixed && !s.spent && !s.saved;
@@ -141,12 +147,12 @@ function monthView() {
       <section>
         <div class="head"><h2>Charges fixes</h2><button class="link" data-action="add-fixed">Ajouter</button></div>
         ${fixed.length ? `<ul class="rows">${fixed.map((f) => `
-          <li class="row">
-            <button class="check" role="checkbox" aria-checked="${paid.has(f.id)}" aria-label="${esc(f.name)} : payée" data-action="paid" data-id="${esc(f.id)}"></button>
-            <button class="line" data-action="edit-fixed" data-id="${esc(f.id)}"><span>${esc(f.name)}</span><b>${money(f.amount)}</b></button>
+          <li class="row${f.saving ? " saving" : ""}">
+            <button class="check" role="checkbox" aria-checked="${paid.has(f.id)}" aria-label="${esc(f.name)} : ${f.saving ? "mise de côté" : "payée"}" data-action="paid" data-id="${esc(f.id)}"></button>
+            <button class="line" data-action="edit-fixed" data-id="${esc(f.id)}"><span>${esc(f.name)}${f.saving ? `<small class="tag">Épargne${goalOf(f.goalId) ? `, ${esc(goalOf(f.goalId).name)}` : ""}</small>` : ""}</span><b>${money(f.amount)}</b></button>
           </li>`).join("")}</ul>
-          <p class="note">${paidCount} sur ${fixed.length} ${paidCount > 1 ? "payées" : "payée"}. Coche une charge quand elle est réglée.</p>`
-    : `<p class="empty">Loyer, crédit, internet : ajoute-les une fois, elles reviennent chaque mois.</p>`}
+          <p class="note">${paidCount} sur ${fixed.length} ${done}. ${mixed ? "Coche une ligne quand elle est payée ou mise de côté." : "Coche une charge quand elle est réglée."}</p>`
+    : `<p class="empty">Loyer, crédit, internet ou épargne du mois : ajoute la ligne une fois, elle revient chaque mois.</p>`}
       </section>
 
       <section>
@@ -188,15 +194,20 @@ function goalItem(g) {
 
 function savingsView() {
   const total = totalSavings(data);
-  const month = sum(movesFor(data, thisMonth()));
-  const moves = [...data.moves].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 40);
-  const goalName = (id) => data.goals.find((g) => g.id === id)?.name ?? "Sans objectif";
+  const entries = savingsEntries(data);
+  const month = sum(entries.filter((x) => (x.month ?? monthOf(x.date)) === thisMonth()));
+  const ticked = data.paid[thisMonth()] || [];
+  const waiting = sum(fixedFor(data, thisMonth()).filter((f) => f.saving && !ticked.includes(f.id)));
+  const order = (x) => x.date ?? `${x.month}-00`; // une ligne cochée n'a qu'un mois, pas de jour
+  const moves = entries.sort((a, b) => order(b).localeCompare(order(a)) || String(b.id).localeCompare(String(a.id))).slice(0, 40);
+  const goalName = (id) => goalOf(id)?.name ?? "Sans objectif";
   return `<header class="top"><h1>Épargne</h1></header>
   <div class="cols">
     <section class="total">
       <span>Mis de côté en tout</span>
       <b>${money(total)}</b>
       <p>${month ? `${month > 0 ? "+" : "−"}${money(Math.abs(month))} ce mois-ci` : "Rien de nouveau ce mois-ci"}</p>
+      ${waiting ? `<p>Pas encore coché dans « Mois » : ${money(waiting)}</p>` : ""}
       <div class="duo"><button class="btn" data-action="deposit">Mettre de côté</button><button class="btn ghost" data-action="withdraw">Retirer</button></div>
     </section>
     <div>
@@ -210,8 +221,8 @@ function savingsView() {
       <section>
         <h2>Mouvements</h2>
         ${moves.length ? `<ul class="rows">${moves.map((x) => `
-          <li class="row"><button class="line" data-action="edit-move" data-id="${esc(x.id)}">
-            <span>${esc(goalName(x.goalId))}<small>${dayName(x.date)}${x.note ? `, ${esc(x.note)}` : ""}</small></span>
+          <li class="row"><button class="line" data-action="${x.fixedId ? "edit-tick" : "edit-move"}" data-id="${esc(x.fixedId ?? x.id)}" ${x.fixedId ? `data-m="${x.month}"` : ""}>
+            <span>${esc(goalName(x.goalId))}<small>${x.fixedId ? `${monthName(x.month)}, ${esc(x.name)}` : `${dayName(x.date)}${x.note ? `, ${esc(x.note)}` : ""}`}</small></span>
             <b class="${x.amount > 0 ? "in" : "out"}">${x.amount > 0 ? "+" : "−"}${money(Math.abs(x.amount))}</b>
           </button></li>`).join("")}</ul>`
     : `<p class="empty">Ce que tu mets de côté ou retires apparaît ici.</p>`}
@@ -408,7 +419,7 @@ function sheet({ title, body, ok = "Enregistrer", onOk, danger, onDanger, done, 
     const error = onOk(new FormData(form));
     if (error) { $(".err", form).textContent = error; return; }
     dialog.close();
-    if (save) commit(done);
+    if (save) commit(typeof done === "function" ? done() : done);
   });
   $("[data-close]", form).addEventListener("click", () => dialog.close());
   const del = $("[data-danger]", form);
@@ -469,10 +480,19 @@ function expenseSheet(id) {
 
 function fixedSheet(id) {
   const old = data.fixed.find((x) => x.id === id);
+  let message = "";
   sheet({
     title: old ? "Modifier la charge" : "Nouvelle charge fixe",
     body: `${textField("name", "Nom (loyer, crédit, internet)", old?.name)}
       ${amountField(old?.amount, "Montant par mois (DH)")}
+      <fieldset class="choice"><legend>Type</legend>
+        <label><input type="radio" name="kind" value="spend" ${old?.saving ? "" : "checked"}> Dépense</label>
+        <label><input type="radio" name="kind" value="save" ${old?.saving ? "checked" : ""}> Épargne</label>
+      </fieldset>
+      <div class="if-saving" ${old?.saving ? "" : "hidden"}>
+        ${data.goals.length ? `<label class="field">Pour<select name="goal">${goalOptions(old?.goalId)}</select></label>` : ""}
+        <p class="note">Coche la ligne chaque mois quand l'argent est de côté : il s'ajoute alors à ton épargne.</p>
+      </div>
       <p class="note">${old ? `Le changement vaut à partir de ${monthName(state.month)}, les mois d'avant ne bougent pas.` : `Elle sera comptée chaque mois à partir de ${monthName(state.month)}.`}</p>`,
     ok: old ? "Enregistrer" : "Ajouter",
     onOk(f) {
@@ -480,11 +500,23 @@ function fixedSheet(id) {
       const amount = parseAmount(f.get("amount"));
       if (!name) return "Donne un nom à cette charge.";
       if (amount === null) return "Écris un montant, par exemple 2500.";
-      if (data.fixed.some((x) => x.id === id)) editFixed(data, id, state.month, name, amount, uid());
-      else data.fixed.push({ id: uid(), name, amount, from: state.month, to: null });
+      const saving = f.get("kind") === "save";
+      const changes = { name, amount, saving, goalId: saving ? f.get("goal") || "" : "" };
+      let line = id;
+      if (data.fixed.some((x) => x.id === id)) line = editFixed(data, id, state.month, changes, uid());
+      else {
+        line = uid();
+        data.fixed.push(fixedLine({ id: line, ...changes, from: state.month, to: null }));
+      }
+      if (saving) message = (data.paid[state.month] || []).includes(line) ? "Comptée dans ton épargne" : "Coche-la quand l'argent est de côté";
     },
+    done: () => message,
     danger: old && `Arrêter à partir de ${monthName(state.month)}`,
     onDanger() { if (data.fixed.some((x) => x.id === id)) stopFixed(data, id, state.month); },
+  });
+  const extra = $(".if-saving", dialog);
+  $("form", dialog).addEventListener("change", (event) => {
+    if (event.target.name === "kind") extra.hidden = event.target.value !== "save";
   });
 }
 
@@ -511,7 +543,7 @@ function moveSheet(sign) {
   sheet({
     title: sign > 0 ? "Mettre de côté" : "Retirer de l'épargne",
     body: `${amountField()}
-      <label class="field">${sign > 0 ? "Pour" : "Depuis"}<select name="goal"><option value="">Sans objectif</option>${data.goals.map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select></label>
+      <label class="field">${sign > 0 ? "Pour" : "Depuis"}<select name="goal">${goalOptions()}</select></label>
       ${textField("note", "Note (facultatif)", "", 120)}
       ${dateField(today())}`,
     ok: sign > 0 ? "Mettre de côté" : "Retirer",
@@ -540,6 +572,18 @@ function moveInfoSheet(id) {
     ok: null,
     danger: "Supprimer ce mouvement",
     onDanger() { data.moves = data.moves.filter((m) => m.id !== id); },
+  });
+}
+
+// un mois coché d'une ligne « épargne »
+function tickSheet(id, month) {
+  const f = data.fixed.find((x) => x.id === id);
+  sheet({
+    title: "Mis de côté",
+    body: `<p><strong>${money(f.amount)}</strong> en ${monthName(month)}, avec la ligne « ${esc(f.name)} »</p>`,
+    ok: null,
+    danger: "Décocher cette ligne",
+    onDanger() { data.paid[month] = (data.paid[month] || []).filter((x) => x !== id); },
   });
 }
 
@@ -644,16 +688,20 @@ const actions = {
   "add-fixed": () => fixedSheet(),
   "edit-fixed": (el) => fixedSheet(el.dataset.id),
   paid: (el) => {
+    const { id } = el.dataset;
     const list = new Set(data.paid[state.month] || []);
-    if (!list.delete(el.dataset.id)) list.add(el.dataset.id);
+    const ticked = !list.delete(id);
+    if (ticked) list.add(id);
     data.paid[state.month] = [...list];
-    commit();
+    const saving = data.fixed.find((f) => f.id === id)?.saving;
+    commit(saving ? (ticked ? "Ajouté à ton épargne" : "Retiré de ton épargne") : "");
   },
   "add-extra": () => extraSheet(),
   "edit-extra": (el) => extraSheet(el.dataset.id),
   deposit: () => moveSheet(1),
   withdraw: () => moveSheet(-1),
   "edit-move": (el) => moveInfoSheet(el.dataset.id),
+  "edit-tick": (el) => tickSheet(el.dataset.id, el.dataset.m),
   "new-goal": () => goalSheet(),
   "edit-goal": (el) => goalSheet(el.dataset.id),
   start: startSheet,

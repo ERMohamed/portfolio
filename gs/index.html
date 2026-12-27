@@ -123,6 +123,9 @@ b.out{color:var(--over)}
 .check::before{content:"";width:22px;height:22px;border:2px solid var(--muted);border-radius:7px}
 .check[aria-checked="true"]::before{content:"✓";background:var(--ink);border-color:var(--ink);color:#fff;font:700 15px/18px system-ui,sans-serif;text-align:center}
 .check+.line{padding-left:6px}
+.line small.tag{color:var(--saved);font-weight:600}
+.row.saving .check::before{border-color:var(--saved)}
+.row.saving .check[aria-checked="true"]::before{background:var(--saved)}
 
 .cats{list-style:none;margin:0 0 10px;padding:12px 14px;display:grid;gap:10px;background:var(--surface);border-radius:14px}
 .cats li{display:grid;grid-template-columns:1fr auto;gap:3px 12px;font-size:14px}
@@ -172,6 +175,7 @@ legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:600}
 .chips span{display:block;padding:8px 12px;border:1px solid #B9C0CC;border-radius:20px;font-size:14px}
 .chips input:checked+span{background:var(--ink);border-color:var(--ink);color:#fff}
 .chips input:focus-visible+span{outline:3px solid var(--fixed);outline-offset:2px}
+dialog .duo{margin-top:14px}
 .err{color:var(--over);font-weight:600;margin-bottom:8px}
 .err:empty{display:none}
 dialog .danger{display:block;margin:10px auto 0;text-align:center}
