@@ -1,7 +1,8 @@
-// Répartition des joueurs en 2 équipes de même niveau (5 contre 5 quand ils sont 10).
-// Avec un nombre impair, l'équipe A a un joueur de plus.
-// On teste tous les partages possibles (126 pour 10 joueurs) et on garde celui où l'écart est le plus petit :
-// d'abord l'écart de niveau global, puis l'écart poste par poste (gardien, défense, milieu, attaque).
+// Répartition des joueurs en 2 équipes (5 contre 5 quand ils sont 10), joueur par joueur et non au total :
+// on les classe par note, puis le 1er et le 2e vont dans des équipes différentes, le 3e et le 4e aussi,
+// et ainsi de suite. Aucune équipe ne réunit les forts et les faibles face à une équipe toute « moyenne ».
+// Reste à choisir de quel côté va chacun : on garde le partage où l'écart est le plus petit
+// (niveau global, puis poste par poste). Avec un nombre impair, le moins bien noté complète l'équipe A.
 
 // Ce que les joueurs notent : 4 postes puis 3 qualités
 export const POSITIONS = ["gk", "def", "mid", "att"];
@@ -50,15 +51,21 @@ function cost(a, b) {
   return Math.abs(signed) * 2 + abs;
 }
 
+// du meilleur au moins bon ; à note égale, le même ordre sur tous les appareils
+export const ranking = (players) => [...players].sort((x, y) => y.overall - x.overall || (x.uid < y.uid ? -1 : 1));
+
 export function allSplits(players) {
-  const n = players.length, half = Math.ceil(n / 2), out = [];
-  for (let mask = 0; mask < 1 << n; mask++) {
-    if (!(mask & 1)) continue; // le joueur 0 toujours en équipe A : évite les doublons miroir
-    let bits = 0;
-    for (let i = 0; i < n; i++) if (mask & (1 << i)) bits++;
-    if (bits !== half) continue;
+  const ranked = ranking(players), pairs = Math.floor(ranked.length / 2), odd = ranked.length % 2, out = [];
+  // nombre pair : la 1re paire ne bouge pas, sinon chaque partage serait compté deux fois (A et B échangées)
+  const first = odd ? 0 : 1;
+  for (let mask = 0; mask < 1 << (pairs - first); mask++) {
     const a = [], b = [];
-    players.forEach((p, i) => (mask & (1 << i) ? a : b).push(p));
+    for (let i = 0; i < pairs; i++) {
+      const flip = i >= first && (mask >> (i - first)) & 1;
+      a.push(ranked[2 * i + (flip ? 1 : 0)]);
+      b.push(ranked[2 * i + (flip ? 0 : 1)]);
+    }
+    if (odd) a.push(ranked[ranked.length - 1]);
     out.push({ a, b, cost: cost(a, b) });
   }
   return out.sort((x, y) => x.cost - y.cost);
@@ -69,7 +76,8 @@ export function allSplits(players) {
 export function balance(players, variant = 0, shuffle = true) {
   if (players.length < 2 || players.length > 12) throw new Error("Il faut entre 2 et 12 joueurs");
   const splits = allSplits(players);
-  const good = splits.filter((s) => s.cost <= splits[0].cost + 4).slice(0, 8);
+  // « autre répartition » : les partages presque aussi bons, et au moins trois quand il y en a
+  const good = splits.slice(0, Math.max(3, splits.filter((s) => s.cost <= splits[0].cost + 4).length)).slice(0, 8);
   const pick = good[variant % good.length];
   return !shuffle || Math.random() < 0.5 ? { a: pick.a, b: pick.b } : { a: pick.b, b: pick.a };
 }
